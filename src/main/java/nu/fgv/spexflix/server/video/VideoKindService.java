@@ -72,7 +72,7 @@ public class VideoKindService {
 
     @Transactional(readOnly = true)
     public List<VideoKindDto> kinds() {
-        callerService.current().requireUser();
+        callerService.current().requireUserOrImport();
         return repository.findAllByOrderByPositionAscIdAsc().stream().map(VideoKindService::toDto).toList();
     }
 

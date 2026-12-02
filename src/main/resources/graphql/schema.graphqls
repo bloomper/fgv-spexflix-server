@@ -32,7 +32,7 @@ type Query {
     collections: [Collection!]!
     "USER. A collection with a listed video; any collection for EDITOR."
     collection(id: ID!): Collection
-    "USER. The video kinds, in order; the first is the default."
+    "USER, or IMPORT. The video kinds, in order; the first is the default."
     videoKinds: [VideoKind!]!
     "USER. The categories of the published videos."
     categories: [Category!]!

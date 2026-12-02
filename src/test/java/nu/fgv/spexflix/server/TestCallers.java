@@ -48,6 +48,10 @@ public final class TestCallers {
         return new Caller("s-none", "nils@spexflix.test", "Nils", Set.of(), false);
     }
 
+    public static Caller importer() {
+        return new Caller("client:fgv-content-migration", "service-account-fgv-content-migration", null, Set.of(Role.IMPORT), false);
+    }
+
     public static Caller spexifyService() {
         return new Caller("client:fgv-spexify-service", "service-account-fgv-spexify-service", null, Set.of(Role.SPEXIFY), false);
     }

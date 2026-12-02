@@ -77,6 +77,21 @@ class VideoKindServiceTest {
     }
 
     @Test
+    void anImportReadsTheKindsButCannotChangeThem() {
+        when(callerService.current()).thenReturn(TestCallers.importer());
+
+        assertThat(service.kinds()).extracting(VideoKindDto::nameEn).containsExactly("Show", "Studio");
+        assertThatThrownBy(() -> service.create(new VideoKindInput("Trailer", "Trailer"))).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aCallerWithNoAccessCannotReadTheKinds() {
+        when(callerService.current()).thenReturn(TestCallers.noAccess());
+
+        assertThatThrownBy(() -> service.kinds()).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void viewersReadTheKindsInOrderButCannotChangeThem() {
         when(callerService.current()).thenReturn(TestCallers.viewer());
 
