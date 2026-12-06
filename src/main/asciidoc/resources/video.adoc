@@ -26,11 +26,14 @@ operation::video-poster-get[snippets='security,path-parameters,request-headers,h
 Replaces the poster.
 The image type is read from the file, not from its name; anything but JPEG, PNG, WebP, GIF,
 TIFF, HEIC/HEIF and SVG is `400 Bad Request`.
-JPEG, PNG, WebP and GIF are stored as they are; browsers, Spexipedia's pages and a Chromecast
-cannot show the others, so a TIFF is stored as PNG, a HEIC/HEIF as JPEG and an SVG is drawn as a
-PNG 1200 pixels wide.
+JPEG, PNG, WebP, GIF and SVG are stored as they are; browsers and Spexipedia's pages cannot show
+TIFF or HEIC/HEIF, so a TIFF is stored as PNG and a HEIC/HEIF as JPEG.
 An SVG with scripts, event handlers, embedded documents, a DOCTYPE or references outside the image
-is `400 Bad Request`.
+is `400 Bad Request`; one that passes is kept as a vector and served as `image/svg+xml` with
+`Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`, so that, opened
+on its own, it runs nothing and loads nothing.
+A Chromecast is given the frame beside the playlist, never the uploaded poster, so no raster copy
+of an SVG is kept.
 The answer is the video, as in GraphQL.
 
 operation::video-poster-post[snippets='security,path-parameters,request-parts,request-headers,http-request,response-fields,http-response']

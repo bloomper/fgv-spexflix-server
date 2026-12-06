@@ -36,7 +36,7 @@ import java.util.stream.Stream;
  * originals/&lt;uuid&gt;/original.&lt;ext&gt;               the uploaded file, the archive copy; never served
  * originals/&lt;uuid&gt;/pending-&lt;job&gt;.&lt;ext&gt;          a replacement waiting to be processed
  * hls/&lt;uuid&gt;/&lt;generation&gt;/master.m3u8           the renditions, thumbnails and poster, served by spexflix-media
- * hls/&lt;uuid&gt;/poster-uploaded.&lt;ext&gt;            an uploaded poster, jpg, png, webp or gif by its content
+ * hls/&lt;uuid&gt;/poster-uploaded.&lt;ext&gt;            an uploaded poster, jpg, png, webp, gif or svg by its content
  * hls/&lt;uuid&gt;/subtitles/&lt;language&gt;.vtt           subtitles, kept across generations
  * uploads/                                      unfinished uploads
  * trash/                                        nothing: trashed videos keep their files until deleted
@@ -53,7 +53,7 @@ public class MediaStorage {
      * The extensions an uploaded poster may have, one per accepted image type, so that spexflix-media serves it with
      * its own type.
      */
-    public static final List<String> POSTER_EXTENSIONS = List.of("jpg", "png", "webp", "gif");
+    public static final List<String> POSTER_EXTENSIONS = List.of("jpg", "png", "webp", "gif", "svg");
 
     private final Path root;
 

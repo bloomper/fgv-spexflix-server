@@ -482,7 +482,7 @@ class VideoServiceTest {
 
         assertThat(storage.uploadedPoster(ready)).exists().hasFileName("poster-uploaded.gif");
         assertThat(storage.uploadedPoster(ready, "jpg")).doesNotExist();
-        assertThatThrownBy(() -> service.posterUpload(uuid(1), new byte[]{1}, "svg")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.posterUpload(uuid(1), new byte[]{1}, "tif")).isInstanceOf(BadRequestException.class);
     }
 
     @Test

@@ -118,7 +118,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("Content-Security-Policy", "sandbox; default-src 'none'"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"))
                 .andDo(document(
                         "video-poster-get",
                         videoId,
@@ -142,6 +142,34 @@ class MediaHttpApiTest extends AbstractApiTest {
                 .perform(get("/api/videos/{id}/poster", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/gif"));
+    }
+
+    @Test
+    void servesAnUploadedSvgAsAnSvgThatRunsNothing() throws Exception {
+        when(videoService.visible(uuid(1))).thenReturn(video);
+        when(storage.uploadedPoster(video)).thenReturn(Files.writeString(folder.resolve("poster-uploaded.svg"),
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>"));
+
+        mockMvc
+                .perform(get("/api/videos/{id}/poster", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+    }
+
+    @Test
+    void uploadsAnSvgPosterAsItIs() throws Exception {
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        when(videoService.posterUpload(eq(uuid(1)), eq(svg), eq("svg"))).thenReturn(videoDto());
+
+        mockMvc
+                .perform(multipart("/api/videos/{id}/poster", uuid(1))
+                        .file(new MockMultipartFile("file", "poster.svg", "image/svg+xml", svg))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -253,7 +281,7 @@ class MediaHttpApiTest extends AbstractApiTest {
         when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.of(new nu.fgv.spexflix.server.spex.SpexipediaClient.Poster(JPEG, "image/jpeg")));
         mockMvc.perform(get("/api/videos/{id}/poster", uuid(1))).andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("Content-Security-Policy", "sandbox; default-src 'none'"));
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
 
         when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.empty());
         mockMvc.perform(get("/api/videos/{id}/poster", uuid(1))).andExpect(status().isNotFound());

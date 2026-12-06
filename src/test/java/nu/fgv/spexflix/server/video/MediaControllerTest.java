@@ -76,14 +76,22 @@ class MediaControllerTest {
     }
 
     @Test
-    void anSvgPosterIsDrawnAsAPng() {
-        Assumptions.assumeTrue(ImageConversionTest.installed("rsvg-convert"), "rsvg-convert is not installed");
+    void anSvgPosterIsKeptAsAVector() {
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>"
+                .getBytes(StandardCharsets.UTF_8);
+        final MediaController.PosterImage poster = MediaController.posterImage(svg);
 
-        final MediaController.PosterImage poster = MediaController.posterImage(
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>".getBytes(StandardCharsets.UTF_8));
+        assertThat(poster.extension()).isEqualTo("svg");
+        assertThat(poster.content()).isEqualTo(svg);
+    }
 
-        assertThat(poster.extension()).isEqualTo("png");
-        assertThat(poster.content()).startsWith(0x89, 'P', 'N', 'G');
+    @Test
+    void anSvgPosterABrowserCannotDrawIsInvalid() {
+        for (final String svg : new String[]{"<svg/>", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect", "<svg xmlns=\"urn:other\"/>"}) {
+            assertThatThrownBy(() -> MediaController.posterImage(svg.getBytes(StandardCharsets.UTF_8)))
+                    .as(svg)
+                    .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("detailMessageCode", "error.poster.invalid");
+        }
     }
 
     @Test

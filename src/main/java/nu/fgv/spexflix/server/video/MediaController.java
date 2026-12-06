@@ -55,14 +55,12 @@ import java.util.regex.Pattern;
 public class MediaController {
 
     /**
-     * For images, which editors upload: rendered as nothing else, and sandboxed should a browser open one as a page.
+     * For images, which editors upload: rendered as nothing else, and sandboxed should a browser open one as a page; an
+     * SVG keeps its inline styles but runs no script and loads nothing.
      */
-    static final String IMAGE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'";
+    static final String IMAGE_CONTENT_SECURITY_POLICY = SafeSvg.CONTENT_SECURITY_POLICY;
     private static final long MAX_IMAGE = 10L * 1024 * 1024;
-    /**
-     * The width an SVG poster is drawn at, as tall as its proportions make it.
-     */
-    static final int SVG_POSTER_WIDTH = 1200;
+    private static final MediaType SVG = MediaType.parseMediaType(SafeSvg.MEDIA_TYPE);
     private static final long MAX_SUBTITLE = 2L * 1024 * 1024;
     private static final Pattern SRT_TIME = Pattern.compile("(\\d{2}:\\d{2}:\\d{2}),(\\d{3})");
 
@@ -132,9 +130,10 @@ public class MediaController {
     }
 
     /**
-     * A poster as it is stored: JPEG, PNG, WebP and GIF as they are; TIFF as PNG, HEIC/HEIF as JPEG and SVG drawn as
-     * PNG, since browsers, Spexipedia's pages and a Chromecast need an image they can show. An SVG with script or
-     * references outside it is refused ({@link SafeSvg}).
+     * A poster as it is stored: JPEG, PNG, WebP, GIF and SVG as they are; TIFF as PNG and HEIC/HEIF as JPEG, which
+     * browsers and Spexipedia's pages cannot show. An SVG with script or references outside it is refused
+     * ({@link SafeSvg}), and one a browser cannot draw is invalid; one that passes is kept as a vector. A Chromecast never gets the uploaded poster (it shows the
+     * frame beside the playlist), so no raster copy is needed.
      */
     static PosterImage posterImage(final byte[] content) {
         final @Nullable String extension = imageExtension(content);
@@ -153,7 +152,10 @@ public class MediaController {
                 if (!SafeSvg.isSafe(content)) {
                     throw new BadRequestException("error.poster.svg");
                 }
-                return new PosterImage(ImageConversion.svgToPng(content, SVG_POSTER_WIDTH), "png");
+                if (!SafeSvg.isDrawable(content)) {
+                    throw new BadRequestException("error.poster.invalid");
+                }
+                return new PosterImage(content, "svg");
             }
         } catch (final IOException _) {
             throw new BadRequestException("error.poster.invalid");
@@ -179,7 +181,8 @@ public class MediaController {
 
         if (file != null) {
             return ResponseEntity.ok()
-                    .contentType(Objects.requireNonNullElse(imageType(head(file)), MediaType.IMAGE_JPEG))
+                    .contentType(file.getFileName().toString().endsWith(".svg") ? SVG
+                            : Objects.requireNonNullElse(imageType(head(file)), MediaType.IMAGE_JPEG))
                     .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                     // Uploaded by an editor: never sniffed as anything but an image, nor run as a page
                     .header("X-Content-Type-Options", "nosniff")

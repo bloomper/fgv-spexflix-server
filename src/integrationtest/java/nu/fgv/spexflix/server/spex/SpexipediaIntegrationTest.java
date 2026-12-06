@@ -134,6 +134,38 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anUploadedSvgPosterIsKeptAsAVector() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\" style=\"fill: red\"/></svg>"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        form.add("file", new ByteArrayResource(svg) {
+            @Override
+            public String getFilename() {
+                return "poster.svg";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/svg+xml");
+        assertThat(poster.getHeaders().getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        assertThat(poster.getBody()).isEqualTo(svg);
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.svg"));
+    }
+
+    @Test
     void onlySpexipediaReadsItsLinks() {
         expectError(graphQl(EDITOR).document(VIDEOS).variable("spex", List.of(SPEX_ID)).execute(), "FORBIDDEN");
         expectError(graphQlWithToken(spexifyServiceToken()).document(VIDEOS).variable("spex", List.of(SPEX_ID)).execute(), "FORBIDDEN");
