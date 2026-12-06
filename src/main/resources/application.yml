@@ -116,6 +116,8 @@ spexflix:
       cron-expression: 0 */5 * * * * # Every five minutes
     upload-cleanup:
       cron-expression: 0 5 * * * * # Every hour at :05
+    retention:
+      cron-expression: 0 30 4 * * * # Every day at 04:30
   keycloak:
     url: ${API_KEYCLOAK_URL:https://auth.fgv.local.nu:8443/auth}
     realm: ${API_KEYCLOAK_REALM:fgv}

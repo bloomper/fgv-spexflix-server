@@ -12,6 +12,8 @@ spexflix:
       cron-expression: '-'
     upload-cleanup:
       cron-expression: '-'
+    retention:
+      cron-expression: '-'
   # The MCP endpoint's audience in the realm copy is http://localhost:8083/api/mcp
   base-url: http://localhost:8083
   web-url: https://spexflix.test
