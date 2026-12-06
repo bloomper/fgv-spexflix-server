@@ -26,7 +26,8 @@ package nu.fgv.spexflix.server.maintenance;
 public enum MaintenanceJob {
 
     SPEX_REFRESH("spexflix.jobs.spex-refresh.cron-expression"),
-    UPLOAD_CLEANUP("spexflix.jobs.upload-cleanup.cron-expression");
+    UPLOAD_CLEANUP("spexflix.jobs.upload-cleanup.cron-expression"),
+    RETENTION("spexflix.jobs.retention.cron-expression");
 
     private final String cronProperty;
 

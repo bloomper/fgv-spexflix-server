@@ -48,13 +48,15 @@ public class MaintenanceJobs {
     private final ConcurrentMap<MaintenanceJob, Run> lastRuns = new ConcurrentHashMap<>();
 
     @Autowired
-    public MaintenanceJobs(final SpexService spexService, final UploadService uploadService, final ImportFileStore importFiles) {
+    public MaintenanceJobs(final SpexService spexService, final UploadService uploadService, final ImportFileStore importFiles,
+                           final RetentionService retentionService) {
         this(Map.of(
                 MaintenanceJob.SPEX_REFRESH, spexService::refresh,
                 MaintenanceJob.UPLOAD_CLEANUP, () -> {
                     uploadService.cleanUp();
                     importFiles.cleanUp();
-                }
+                },
+                MaintenanceJob.RETENTION, retentionService::run
         ));
     }
 
@@ -70,6 +72,11 @@ public class MaintenanceJobs {
     @Scheduled(cron = "${spexflix.jobs.upload-cleanup.cron-expression}", zone = "${spexflix.time-zone}")
     void uploadCleanup() {
         run(MaintenanceJob.UPLOAD_CLEANUP);
+    }
+
+    @Scheduled(cron = "${spexflix.jobs.retention.cron-expression}", zone = "${spexflix.time-zone}")
+    void retention() {
+        run(MaintenanceJob.RETENTION);
     }
 
     /**
