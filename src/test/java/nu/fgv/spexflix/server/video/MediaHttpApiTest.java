@@ -156,6 +156,31 @@ class MediaHttpApiTest extends AbstractApiTest {
     }
 
     @Test
+    void storesATiffPosterAsAPng() throws Exception {
+        final java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+        when(videoService.posterUpload(eq(uuid(1)), any(), eq("png"))).thenReturn(videoDto());
+
+        mockMvc
+                .perform(multipart("/api/videos/{id}/poster", uuid(1))
+                        .file(new MockMultipartFile("file", "poster.tiff", "image/tiff", tiff.toByteArray()))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void refusesAnSvgPosterWithAScript() throws Exception {
+        mockMvc
+                .perform(multipart("/api/videos/{id}/poster", uuid(1))
+                        .file(new MockMultipartFile("file", "poster.svg", "image/svg+xml",
+                                "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verify(videoService, org.mockito.Mockito.never()).posterUpload(any(), any(), any());
+    }
+
+    @Test
     void uploadsAPoster() throws Exception {
         when(videoService.posterUpload(eq(uuid(1)), any(), eq("jpg"))).thenReturn(videoDto());
 
@@ -168,7 +193,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "video-poster-post",
                         preprocessResponse(prettyPrint()),
                         videoId,
-                        requestParts(partWithName("file").description("A JPEG, PNG, WebP or GIF image of at most 10 MB")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF or SVG image of at most 10 MB; TIFF is stored as PNG, HEIC/HEIF as JPEG and SVG drawn as PNG")),
                         secureRequestHeaders,
                         videoFields,
                         security(List.of("USER", "EDITOR"))

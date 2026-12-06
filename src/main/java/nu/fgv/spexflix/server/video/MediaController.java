@@ -19,6 +19,8 @@ package nu.fgv.spexflix.server.video;
 import nu.fgv.spexflix.server.processing.MediaStorage;
 import nu.fgv.spexflix.server.spex.SpexService;
 import nu.fgv.spexflix.server.util.error.BadRequestException;
+import nu.fgv.spexflix.server.util.image.ImageConversion;
+import nu.fgv.spexflix.server.util.image.SafeSvg;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoDto;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.FileSystemResource;
@@ -57,6 +59,10 @@ public class MediaController {
      */
     static final String IMAGE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'";
     private static final long MAX_IMAGE = 10L * 1024 * 1024;
+    /**
+     * The width an SVG poster is drawn at, as tall as its proportions make it.
+     */
+    static final int SVG_POSTER_WIDTH = 1200;
     private static final long MAX_SUBTITLE = 2L * 1024 * 1024;
     private static final Pattern SRT_TIME = Pattern.compile("(\\d{2}:\\d{2}:\\d{2}),(\\d{3})");
 
@@ -126,6 +132,42 @@ public class MediaController {
     }
 
     /**
+     * A poster as it is stored: JPEG, PNG, WebP and GIF as they are; TIFF as PNG, HEIC/HEIF as JPEG and SVG drawn as
+     * PNG, since browsers, Spexipedia's pages and a Chromecast need an image they can show. An SVG with script or
+     * references outside it is refused ({@link SafeSvg}).
+     */
+    static PosterImage posterImage(final byte[] content) {
+        final @Nullable String extension = imageExtension(content);
+
+        if (extension != null) {
+            return new PosterImage(content, extension);
+        }
+        try {
+            if (ImageConversion.isTiff(content)) {
+                return new PosterImage(ImageConversion.tiffToPng(content), "png");
+            }
+            if (ImageConversion.isHeif(content)) {
+                return new PosterImage(ImageConversion.heifToJpeg(content), "jpg");
+            }
+            if (SafeSvg.isSvg(content)) {
+                if (!SafeSvg.isSafe(content)) {
+                    throw new BadRequestException("error.poster.svg");
+                }
+                return new PosterImage(ImageConversion.svgToPng(content, SVG_POSTER_WIDTH), "png");
+            }
+        } catch (final IOException _) {
+            throw new BadRequestException("error.poster.invalid");
+        }
+        throw new BadRequestException("error.poster.invalid");
+    }
+
+    /**
+     * An image to store as the poster, with the extension of its type.
+     */
+    record PosterImage(byte[] content, String extension) {
+    }
+
+    /**
      * The uploaded poster, else the frame taken in processing, else the spex poster, else 404.
      */
     @GetMapping("/api/videos/{id}/poster")
@@ -163,13 +205,9 @@ public class MediaController {
             throw new BadRequestException("error.poster.invalid");
         }
 
-        final byte[] content = file.getBytes();
-        final @Nullable String extension = imageExtension(content);
+        final PosterImage poster = posterImage(file.getBytes());
 
-        if (extension == null) {
-            throw new BadRequestException("error.poster.invalid");
-        }
-        return videoService.posterUpload(id, content, extension);
+        return videoService.posterUpload(id, poster.content(), poster.extension());
     }
 
     /**

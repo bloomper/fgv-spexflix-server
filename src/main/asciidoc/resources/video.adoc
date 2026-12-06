@@ -24,7 +24,12 @@ operation::video-poster-get[snippets='security,path-parameters,request-headers,h
 == Poster upload
 
 Replaces the poster.
-The image type is read from the file, not from its name; anything but JPEG, PNG, WebP and GIF
+The image type is read from the file, not from its name; anything but JPEG, PNG, WebP, GIF,
+TIFF, HEIC/HEIF and SVG is `400 Bad Request`.
+JPEG, PNG, WebP and GIF are stored as they are; browsers, Spexipedia's pages and a Chromecast
+cannot show the others, so a TIFF is stored as PNG, a HEIC/HEIF as JPEG and an SVG is drawn as a
+PNG 1200 pixels wide.
+An SVG with scripts, event handlers, embedded documents, a DOCTYPE or references outside the image
 is `400 Bad Request`.
 The answer is the video, as in GraphQL.
 

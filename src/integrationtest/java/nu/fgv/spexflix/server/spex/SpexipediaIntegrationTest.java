@@ -104,6 +104,36 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anUploadedTiffPosterIsStoredAndServedAsAPng() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        final java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+        form.add("file", new ByteArrayResource(tiff.toByteArray()) {
+            @Override
+            public String getFilename() {
+                return "poster.tiff";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/png");
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.png"));
+    }
+
+    @Test
     void onlySpexipediaReadsItsLinks() {
         expectError(graphQl(EDITOR).document(VIDEOS).variable("spex", List.of(SPEX_ID)).execute(), "FORBIDDEN");
         expectError(graphQlWithToken(spexifyServiceToken()).document(VIDEOS).variable("spex", List.of(SPEX_ID)).execute(), "FORBIDDEN");

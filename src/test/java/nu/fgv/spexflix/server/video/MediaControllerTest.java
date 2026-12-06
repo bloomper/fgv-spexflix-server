@@ -17,7 +17,12 @@
 package nu.fgv.spexflix.server.video;
 
 import nu.fgv.spexflix.server.util.error.BadRequestException;
+import nu.fgv.spexflix.server.util.image.ImageConversionTest;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,5 +55,50 @@ class MediaControllerTest {
     void keepsWebVttAndConvertsSubRipWithWindowsLineEnds() {
         assertThat(MediaController.toWebVtt("WEBVTT\n\n00:01.000 --> 00:02.000\nHej")).isEqualTo("WEBVTT\n\n00:01.000 --> 00:02.000\nHej");
         assertThat(MediaController.toWebVtt("\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\nHej")).startsWith("WEBVTT\n\n1\n00:00:01.000");
+    }
+
+    @Test
+    void aPosterOfAWebFormatIsKeptAsItIs() {
+        final byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0};
+
+        assertThat(MediaController.posterImage(jpeg).content()).isEqualTo(jpeg);
+        assertThat(MediaController.posterImage(jpeg).extension()).isEqualTo("jpg");
+    }
+
+    @Test
+    void aTiffPosterBecomesAPngAndAHeicOneAJpeg() throws IOException {
+        assertThat(MediaController.posterImage(ImageConversionTest.tiff(3, 2)).extension()).isEqualTo("png");
+        assertThat(MediaController.posterImage(ImageConversionTest.tiff(3, 2)).content()).startsWith(0x89, 'P', 'N', 'G');
+
+        Assumptions.assumeTrue(ImageConversionTest.installed("heif-convert"), "heif-convert is not installed");
+        assertThat(MediaController.posterImage(ImageConversionTest.heic()).extension()).isEqualTo("jpg");
+        assertThat(MediaController.posterImage(ImageConversionTest.heic()).content()).startsWith(0xFF, 0xD8, 0xFF);
+    }
+
+    @Test
+    void anSvgPosterIsDrawnAsAPng() {
+        Assumptions.assumeTrue(ImageConversionTest.installed("rsvg-convert"), "rsvg-convert is not installed");
+
+        final MediaController.PosterImage poster = MediaController.posterImage(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(poster.extension()).isEqualTo("png");
+        assertThat(poster.content()).startsWith(0x89, 'P', 'N', 'G');
+    }
+
+    @Test
+    void anSvgPosterWithAScriptOrAnExternalReferenceIsRefused() {
+        assertThatThrownBy(() -> MediaController.posterImage("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"
+                .getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("detailMessageCode", "error.poster.svg");
+        assertThatThrownBy(() -> MediaController.posterImage("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"https://example.com/a.png\"/></svg>"
+                .getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("detailMessageCode", "error.poster.svg");
+    }
+
+    @Test
+    void anythingElseIsNotAPoster() {
+        assertThatThrownBy(() -> MediaController.posterImage("<html></html>".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("detailMessageCode", "error.poster.invalid");
     }
 }

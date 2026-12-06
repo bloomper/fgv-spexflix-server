@@ -110,7 +110,7 @@ Files live in the media folder (``API_MEDIA_ROOT``), never in the database:
 |``originals/<uuid>/original.<ext>``|The uploaded file, the archive copy; never served
 |``originals/<uuid>/pending-<n>.<ext>``|A replacement waiting to be processed
 |``hls/<uuid>/<generation>/``|``master.m3u8``, one folder per rendition, ``thumbs/``, ``poster.jpg``
-|``hls/<uuid>/poster-uploaded.<ext>``|An uploaded poster, ``jpg``, ``png``, ``webp`` or ``gif`` by its content
+|``hls/<uuid>/poster-uploaded.<ext>``|An uploaded poster, ``jpg``, ``png``, ``webp`` or ``gif`` by its content (TIFF, HEIC/HEIF and SVG are stored converted, as ``png`` or ``jpg``)
 |``hls/<uuid>/subtitles/<lang>.vtt``|Subtitles, kept across generations
 |``uploads/``|Unfinished uploads, kept 24 hours
 
