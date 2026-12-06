@@ -170,7 +170,8 @@ public class MediaController {
     }
 
     /**
-     * The uploaded poster, else the frame taken in processing, else the spex poster, else 404.
+     * The uploaded poster, else the frame taken in processing, else the spex poster (its SVG when it is one, else its
+     * JPEG; {@link SpexService#poster}), else 404. An SVG is sandboxed whichever it is.
      */
     @GetMapping("/api/videos/{id}/poster")
     public ResponseEntity<?> poster(@PathVariable final UUID id) throws IOException {

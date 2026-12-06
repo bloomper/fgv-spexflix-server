@@ -124,7 +124,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         videoId,
                         secureRequestHeaders,
                         responseHeaders(
-                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type"),
+                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type; `image/svg+xml` for an SVG, uploaded or the spex poster as Spexipedia keeps it"),
                                 headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour"),
                                 headerWithName("X-Content-Type-Options").description("`nosniff`: the image is never taken for anything else"),
                                 headerWithName("Content-Security-Policy").description("Sandboxed, should a browser open the image as a page")
@@ -221,7 +221,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "video-poster-post",
                         preprocessResponse(prettyPrint()),
                         videoId,
-                        requestParts(partWithName("file").description("A JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF or SVG image of at most 10 MB; TIFF is stored as PNG, HEIC/HEIF as JPEG and SVG drawn as PNG")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF or SVG image of at most 10 MB; TIFF is stored as PNG, HEIC/HEIF as JPEG and SVG kept as a vector")),
                         secureRequestHeaders,
                         videoFields,
                         security(List.of("USER", "EDITOR"))
@@ -280,6 +280,13 @@ class MediaHttpApiTest extends AbstractApiTest {
         video.getSpex().add(spex);
         when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.of(new nu.fgv.spexflix.server.spex.SpexipediaClient.Poster(JPEG, "image/jpeg")));
         mockMvc.perform(get("/api/videos/{id}/poster", uuid(1))).andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+
+        // An SVG spex poster is answered as it is, sandboxed like an uploaded one
+        when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.of(new nu.fgv.spexflix.server.spex.SpexipediaClient.Poster(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(java.nio.charset.StandardCharsets.UTF_8), "image/svg+xml")));
+        mockMvc.perform(get("/api/videos/{id}/poster", uuid(1))).andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
 
