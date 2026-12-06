@@ -20,8 +20,12 @@ import nu.fgv.spexflix.server.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.util.LinkedMultiValueMap;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -69,6 +73,34 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
         graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE)).document(query).variable("id", unpublished).execute()
                 .path("spexipediaVideo").valueIsNull();
         expectError(graphQl(EDITOR).document(query).variable("id", published).execute(), "FORBIDDEN");
+    }
+
+    @Test
+    void anUploadedGifPosterKeepsItsTypeForSpexipediaAndTheApi() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+
+        form.add("file", new ByteArrayResource(new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0}) {
+            @Override
+            public String getFilename() {
+                return "poster.gif";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/gif");
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.gif"));
     }
 
     @Test

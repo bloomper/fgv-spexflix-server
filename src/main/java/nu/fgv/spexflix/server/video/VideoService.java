@@ -557,7 +557,7 @@ public class VideoService {
 
         try {
             transcoder.poster(source, storage.poster(video), seconds);
-            Files.deleteIfExists(storage.uploadedPoster(video));
+            storage.deleteUploadedPoster(video);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -567,15 +567,25 @@ public class VideoService {
         return VideoDtos.toDto(video);
     }
 
+    /**
+     * EDITOR. Replaces the poster with an uploaded image.
+     *
+     * @param extension the image's extension by its content, one of {@link MediaStorage#POSTER_EXTENSIONS}
+     */
     @Transactional
-    public VideoDto posterUpload(final UUID id, final byte[] jpeg) {
+    public VideoDto posterUpload(final UUID id, final byte[] image, final String extension) {
         callerService.current().requireEditor();
+
+        if (!MediaStorage.POSTER_EXTENSIONS.contains(extension)) {
+            throw new BadRequestException("error.poster.invalid");
+        }
 
         final Video video = editable(id);
 
         try {
             Files.createDirectories(storage.hls(video));
-            Files.write(storage.uploadedPoster(video), jpeg);
+            storage.deleteUploadedPoster(video);
+            Files.write(storage.uploadedPoster(video, extension), image);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }

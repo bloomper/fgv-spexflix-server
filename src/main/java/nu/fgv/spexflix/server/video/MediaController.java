@@ -91,15 +91,36 @@ public class MediaController {
         }
     }
 
+    /**
+     * The type of a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
+     */
     static @Nullable MediaType imageType(final byte[] content) {
+        final @Nullable String extension = imageExtension(content);
+
+        return extension == null ? null : switch (extension) {
+            case "png" -> MediaType.IMAGE_PNG;
+            case "webp" -> MediaType.parseMediaType("image/webp");
+            case "gif" -> MediaType.IMAGE_GIF;
+            default -> MediaType.IMAGE_JPEG;
+        };
+    }
+
+    /**
+     * The extension of a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
+     */
+    static @Nullable String imageExtension(final byte[] content) {
         if (content.length > 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8) {
-            return MediaType.IMAGE_JPEG;
+            return "jpg";
         }
         if (content.length > 8 && (content[0] & 0xFF) == 0x89 && content[1] == 'P' && content[2] == 'N' && content[3] == 'G') {
-            return MediaType.IMAGE_PNG;
+            return "png";
         }
         if (content.length > 12 && content[0] == 'R' && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P') {
-            return MediaType.parseMediaType("image/webp");
+            return "webp";
+        }
+        if (content.length > 6 && content[0] == 'G' && content[1] == 'I' && content[2] == 'F' && content[3] == '8'
+                && (content[4] == '7' || content[4] == '9') && content[5] == 'a') {
+            return "gif";
         }
         return null;
     }
@@ -143,11 +164,12 @@ public class MediaController {
         }
 
         final byte[] content = file.getBytes();
+        final @Nullable String extension = imageExtension(content);
 
-        if (imageType(content) == null) {
+        if (extension == null) {
             throw new BadRequestException("error.poster.invalid");
         }
-        return videoService.posterUpload(id, content);
+        return videoService.posterUpload(id, content, extension);
     }
 
     /**

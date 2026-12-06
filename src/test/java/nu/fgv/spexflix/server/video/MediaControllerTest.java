@@ -37,6 +37,10 @@ class MediaControllerTest {
         assertThat(MediaController.imageType(new byte[]{(byte) 0xFF, (byte) 0xD8, 0, 0})).hasToString("image/jpeg");
         assertThat(MediaController.imageType(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0, 0})).hasToString("image/png");
         assertThat(MediaController.imageType("RIFF0000WEBPVP8 ".getBytes())).hasToString("image/webp");
+        assertThat(MediaController.imageType("GIF89a\u0001\u0000\u0001\u0000".getBytes())).hasToString("image/gif");
+        assertThat(MediaController.imageType("GIF87a\u0001\u0000\u0001\u0000".getBytes())).hasToString("image/gif");
+        assertThat(MediaController.imageExtension("GIF89a\u0001\u0000\u0001\u0000".getBytes())).isEqualTo("gif");
+        assertThat(MediaController.imageType("GIF88a\u0001\u0000\u0001\u0000".getBytes())).isNull();
         assertThat(MediaController.imageType("<svg>".getBytes())).isNull();
         assertThat(MediaController.imageType(new byte[0])).isNull();
         assertThat(MediaController.imageType("RIFF0000WAVEfmt ".getBytes())).isNull();

@@ -32,6 +32,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -74,9 +75,11 @@ public class SpexipediaLinksGraphqlApi {
         }
         return videoRepository.findByUuid(id).filter(Video::isListed).map(video -> {
             final PlaybackService.PlaybackDto playback = playbackService.signedPlayback(video);
+            final Path uploaded = storage.uploadedPoster(video);
 
             return new VideoEmbed(video.getUuid(), video.getTitle(), video.getYear(), video.getDurationMs(),
-                    playbackService.signedPoster(video, playback.expiresAt(), Files.isRegularFile(storage.uploadedPoster(video)),
+                    playbackService.signedPoster(video, playback.expiresAt(),
+                            Files.isRegularFile(uploaded) ? uploaded.getFileName().toString() : null,
                             Files.isRegularFile(storage.poster(video))),
                     video.getChapters().stream().sorted(java.util.Comparator.comparingInt(Chapter::getStartSeconds))
                             .map(chapter -> new ChapterEmbed(chapter.getTitle(), chapter.getStartSeconds())).toList(),

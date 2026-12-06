@@ -69,6 +69,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MediaHttpApiTest extends AbstractApiTest {
 
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
+    private static final byte[] GIF = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0};
 
     private final PathParametersSnippet videoId = pathParameters(parameterWithName("id").description("The id of the video"));
     private final ResponseFieldsSnippet videoFields = relaxedResponseFields(
@@ -133,8 +134,30 @@ class MediaHttpApiTest extends AbstractApiTest {
     }
 
     @Test
+    void servesAnUploadedGifAsAGif() throws Exception {
+        when(videoService.visible(uuid(1))).thenReturn(video);
+        when(storage.uploadedPoster(video)).thenReturn(Files.write(folder.resolve("poster-uploaded.gif"), GIF));
+
+        mockMvc
+                .perform(get("/api/videos/{id}/poster", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/gif"));
+    }
+
+    @Test
+    void uploadsAGifPoster() throws Exception {
+        when(videoService.posterUpload(eq(uuid(1)), any(), eq("gif"))).thenReturn(videoDto());
+
+        mockMvc
+                .perform(multipart("/api/videos/{id}/poster", uuid(1))
+                        .file(new MockMultipartFile("file", "poster.gif", "image/gif", GIF))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void uploadsAPoster() throws Exception {
-        when(videoService.posterUpload(eq(uuid(1)), any())).thenReturn(videoDto());
+        when(videoService.posterUpload(eq(uuid(1)), any(), eq("jpg"))).thenReturn(videoDto());
 
         mockMvc
                 .perform(multipart("/api/videos/{id}/poster", uuid(1))
@@ -145,7 +168,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "video-poster-post",
                         preprocessResponse(prettyPrint()),
                         videoId,
-                        requestParts(partWithName("file").description("A JPEG, PNG or WebP image of at most 10 MB")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP or GIF image of at most 10 MB")),
                         secureRequestHeaders,
                         videoFields,
                         security(List.of("USER", "EDITOR"))

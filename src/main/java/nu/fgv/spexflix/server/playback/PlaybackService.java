@@ -164,11 +164,14 @@ public class PlaybackService {
 
     /**
      * A signed address of the video's poster: the uploaded one, else the frame taken in processing; null without.
+     *
+     * @param uploaded the uploaded poster's file name ({@code poster-uploaded.<ext>}), or null when there is none
      */
-    public @Nullable String signedPoster(final Video video, final Instant expires, final boolean uploaded, final boolean frame) {
+    public @Nullable String signedPoster(final Video video, final Instant expires, final @Nullable String uploaded,
+                                         final boolean frame) {
         final String prefix = signer.prefix(video.getUuid().toString(), expires);
 
-        return video.isPosterUploaded() && uploaded ? prefix + "poster-uploaded.jpg"
+        return video.isPosterUploaded() && uploaded != null ? prefix + uploaded
                 : frame ? prefix + video.getGeneration() + "/poster.jpg" : null;
     }
 
