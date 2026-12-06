@@ -467,10 +467,22 @@ class VideoServiceTest {
     void anUploadedPosterIsWritten() {
         as(TestCallers.editor());
 
-        service.posterUpload(uuid(1), new byte[]{(byte) 0xFF, (byte) 0xD8});
+        service.posterUpload(uuid(1), new byte[]{(byte) 0xFF, (byte) 0xD8}, "jpg");
 
-        assertThat(storage.uploadedPoster(ready)).exists();
+        assertThat(storage.uploadedPoster(ready)).exists().hasFileName("poster-uploaded.jpg");
         assertThat(ready.isPosterUploaded()).isTrue();
+    }
+
+    @Test
+    void anUploadedGifIsKeptAsAGifAndReplacesTheEarlierPoster() {
+        as(TestCallers.editor());
+
+        service.posterUpload(uuid(1), new byte[]{(byte) 0xFF, (byte) 0xD8}, "jpg");
+        service.posterUpload(uuid(1), "GIF89a".getBytes(java.nio.charset.StandardCharsets.US_ASCII), "gif");
+
+        assertThat(storage.uploadedPoster(ready)).exists().hasFileName("poster-uploaded.gif");
+        assertThat(storage.uploadedPoster(ready, "jpg")).doesNotExist();
+        assertThatThrownBy(() -> service.posterUpload(uuid(1), new byte[]{1}, "tif")).isInstanceOf(BadRequestException.class);
     }
 
     @Test

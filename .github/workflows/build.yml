@@ -67,19 +67,26 @@ jobs:
           fi
       # Lint, unit and integration tests on pull requests and pushes alike.
       # Only this repository is checked out: the realm is the committed copy in src/integrationtest/resources.
-      # The media tests run ffmpeg
-      # The runners' Ubuntu mirror is sometimes very slow (a few kB/s), so ffmpeg's packages are kept in the Actions cache
+      # The media tests run ffmpeg, and the poster tests libheif's heif-convert (with its HEVC decoder plugin) and librsvg's
+      # rsvg-convert, as the server's image has them; in CI those tests fail without them rather than being skipped
+      # The runners' Ubuntu mirror is sometimes very slow (a few kB/s), so these packages are kept in the Actions cache
       # and downloaded only when it has none for this runner image; bump the key's version if the cached ones stop fitting
-      - name: Cache ffmpeg packages
+      - name: Cache ffmpeg, libheif and librsvg packages
         uses: actions/cache@v6
         with:
-          path: ~/ffmpeg-debs
-          key: ${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-ffmpeg-debs-v2
-      - name: Install ffmpeg
+          path: ~/media-tool-debs
+          key: ${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-media-tool-debs-v1
+      - name: Install ffmpeg, libheif and librsvg
         timeout-minutes: 25
         run: |
-          debs="$HOME/ffmpeg-debs"
-          if compgen -G "$debs/*.deb" > /dev/null && sudo dpkg -i "$debs"/*.deb; then
+          debs="$HOME/media-tool-debs"
+          packages=(ffmpeg libheif-examples libheif-plugin-libde265 librsvg2-bin)
+          installed() {
+            for package in "${packages[@]}"; do
+              [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" = installed ] || return 1
+            done
+          }
+          if compgen -G "$debs/*.deb" > /dev/null && sudo dpkg -i "$debs"/*.deb && installed; then
             ffmpeg -version | head -1
             exit 0
           fi
@@ -99,11 +106,14 @@ jobs:
             echo "apt-get update failed (attempt $attempt)"
           done
           rm -rf "$debs" && mkdir -p "$debs/partial"
-          "${apt[@]}" -o Dir::Cache::archives="$debs" install -y --download-only ffmpeg
+          "${apt[@]}" -o Dir::Cache::archives="$debs" install -y --download-only "${packages[@]}"
           sudo rm -rf "$debs/partial" "$debs/lock"
           sudo chmod -R a+rX "$debs"
           sudo dpkg -i "$debs"/*.deb
+          installed
           ffmpeg -version | head -1
+          heif-convert --version || true
+          rsvg-convert --version
       - name: Build and test
         run: ./gradlew check
       - name: Publish test results

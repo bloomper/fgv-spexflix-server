@@ -110,6 +110,7 @@ Files live in the media folder (``API_MEDIA_ROOT``), never in the database:
 |``originals/<uuid>/original.<ext>``|The uploaded file, the archive copy; never served
 |``originals/<uuid>/pending-<n>.<ext>``|A replacement waiting to be processed
 |``hls/<uuid>/<generation>/``|``master.m3u8``, one folder per rendition, ``thumbs/``, ``poster.jpg``
+|``hls/<uuid>/poster-uploaded.<ext>``|An uploaded poster, ``jpg``, ``png``, ``webp``, ``gif`` or ``svg`` by its content (TIFF and HEIC/HEIF are stored converted, as ``png`` or ``jpg``)
 |``hls/<uuid>/subtitles/<lang>.vtt``|Subtitles, kept across generations
 |``uploads/``|Unfinished uploads, kept 24 hours
 
@@ -156,6 +157,8 @@ Editors see their own changes, admins everyone's.
 
 Spex, their categories and posters are read from Spexipedia, FGV's source of base data, which Spexflix Server calls as the service account ``fgv-spexflix-service``.
 A video keeps a copy of its spex's title, year and category, so the catalogue works while Spexipedia is down; only ``spexSearch`` and posters fail, with ``SPEXIPEDIA_UNAVAILABLE``.
+A spex poster, shown for a video without a poster of its own, is the SVG Spexipedia keeps when the poster is one (``Image.svgUrl``), checked against the same rules as an uploaded SVG and served as ``image/svg+xml``, sandboxed; otherwise, or when the SVG cannot be read or breaks those rules, its page-sized JPEG (``pageJpegUrl``).
+Every place Spexflix shows a spex poster is a web page; a Chromecast gets the frame taken in processing instead.
 The copies follow Spexipedia's change feed (``SYNC`` on ``fgv-spexipedia``): Spexflix pulls it every five minutes and when Spexipedia calls ``POST /api/sync/notify`` (``NOTIFY``); a merge in Spexipedia moves videos to the spex merged into.
 The maintenance job ``SPEX_REFRESH`` copies everything again every night.
 Spexipedia's service account reads which published videos are about given spex (``spexipediaVideos``, ``SPEXIPEDIA``), for its links to Spexflix.

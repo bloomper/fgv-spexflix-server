@@ -19,6 +19,8 @@ package nu.fgv.spexflix.server.video;
 import nu.fgv.spexflix.server.processing.MediaStorage;
 import nu.fgv.spexflix.server.spex.SpexService;
 import nu.fgv.spexflix.server.util.error.BadRequestException;
+import nu.fgv.spexflix.server.util.image.ImageConversion;
+import nu.fgv.spexflix.server.util.image.SafeSvg;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoDto;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.FileSystemResource;
@@ -53,10 +55,12 @@ import java.util.regex.Pattern;
 public class MediaController {
 
     /**
-     * For images, which editors upload: rendered as nothing else, and sandboxed should a browser open one as a page.
+     * For images, which editors upload: rendered as nothing else, and sandboxed should a browser open one as a page; an
+     * SVG keeps its inline styles but runs no script and loads nothing.
      */
-    static final String IMAGE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'";
+    static final String IMAGE_CONTENT_SECURITY_POLICY = SafeSvg.CONTENT_SECURITY_POLICY;
     private static final long MAX_IMAGE = 10L * 1024 * 1024;
+    private static final MediaType SVG = MediaType.parseMediaType(SafeSvg.MEDIA_TYPE);
     private static final long MAX_SUBTITLE = 2L * 1024 * 1024;
     private static final Pattern SRT_TIME = Pattern.compile("(\\d{2}:\\d{2}:\\d{2}),(\\d{3})");
 
@@ -91,21 +95,83 @@ public class MediaController {
         }
     }
 
+    /**
+     * The type of a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
+     */
     static @Nullable MediaType imageType(final byte[] content) {
+        final @Nullable String extension = imageExtension(content);
+
+        return extension == null ? null : switch (extension) {
+            case "png" -> MediaType.IMAGE_PNG;
+            case "webp" -> MediaType.parseMediaType("image/webp");
+            case "gif" -> MediaType.IMAGE_GIF;
+            default -> MediaType.IMAGE_JPEG;
+        };
+    }
+
+    /**
+     * The extension of a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
+     */
+    static @Nullable String imageExtension(final byte[] content) {
         if (content.length > 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8) {
-            return MediaType.IMAGE_JPEG;
+            return "jpg";
         }
         if (content.length > 8 && (content[0] & 0xFF) == 0x89 && content[1] == 'P' && content[2] == 'N' && content[3] == 'G') {
-            return MediaType.IMAGE_PNG;
+            return "png";
         }
         if (content.length > 12 && content[0] == 'R' && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P') {
-            return MediaType.parseMediaType("image/webp");
+            return "webp";
+        }
+        if (content.length > 6 && content[0] == 'G' && content[1] == 'I' && content[2] == 'F' && content[3] == '8'
+                && (content[4] == '7' || content[4] == '9') && content[5] == 'a') {
+            return "gif";
         }
         return null;
     }
 
     /**
-     * The uploaded poster, else the frame taken in processing, else the spex poster, else 404.
+     * A poster as it is stored: JPEG, PNG, WebP, GIF and SVG as they are; TIFF as PNG and HEIC/HEIF as JPEG, which
+     * browsers and Spexipedia's pages cannot show. An SVG with script or references outside it is refused
+     * ({@link SafeSvg}), and one a browser cannot draw is invalid; one that passes is kept as a vector. A Chromecast never gets the uploaded poster (it shows the
+     * frame beside the playlist), so no raster copy is needed.
+     */
+    static PosterImage posterImage(final byte[] content) {
+        final @Nullable String extension = imageExtension(content);
+
+        if (extension != null) {
+            return new PosterImage(content, extension);
+        }
+        try {
+            if (ImageConversion.isTiff(content)) {
+                return new PosterImage(ImageConversion.tiffToPng(content), "png");
+            }
+            if (ImageConversion.isHeif(content)) {
+                return new PosterImage(ImageConversion.heifToJpeg(content), "jpg");
+            }
+            if (SafeSvg.isSvg(content)) {
+                if (!SafeSvg.isSafe(content)) {
+                    throw new BadRequestException("error.poster.svg");
+                }
+                if (!SafeSvg.isDrawable(content)) {
+                    throw new BadRequestException("error.poster.invalid");
+                }
+                return new PosterImage(content, "svg");
+            }
+        } catch (final IOException _) {
+            throw new BadRequestException("error.poster.invalid");
+        }
+        throw new BadRequestException("error.poster.invalid");
+    }
+
+    /**
+     * An image to store as the poster, with the extension of its type.
+     */
+    record PosterImage(byte[] content, String extension) {
+    }
+
+    /**
+     * The uploaded poster, else the frame taken in processing, else the spex poster (its SVG when it is one, else its
+     * JPEG; {@link SpexService#poster}), else 404. An SVG is sandboxed whichever it is.
      */
     @GetMapping("/api/videos/{id}/poster")
     public ResponseEntity<?> poster(@PathVariable final UUID id) throws IOException {
@@ -116,7 +182,8 @@ public class MediaController {
 
         if (file != null) {
             return ResponseEntity.ok()
-                    .contentType(Objects.requireNonNullElse(imageType(head(file)), MediaType.IMAGE_JPEG))
+                    .contentType(file.getFileName().toString().endsWith(".svg") ? SVG
+                            : Objects.requireNonNullElse(imageType(head(file)), MediaType.IMAGE_JPEG))
                     .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                     // Uploaded by an editor: never sniffed as anything but an image, nor run as a page
                     .header("X-Content-Type-Options", "nosniff")
@@ -142,12 +209,9 @@ public class MediaController {
             throw new BadRequestException("error.poster.invalid");
         }
 
-        final byte[] content = file.getBytes();
+        final PosterImage poster = posterImage(file.getBytes());
 
-        if (imageType(content) == null) {
-            throw new BadRequestException("error.poster.invalid");
-        }
-        return videoService.posterUpload(id, content);
+        return videoService.posterUpload(id, poster.content(), poster.extension());
     }
 
     /**

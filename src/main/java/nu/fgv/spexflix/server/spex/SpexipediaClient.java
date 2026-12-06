@@ -19,6 +19,7 @@ package nu.fgv.spexflix.server.spex;
 import nu.fgv.spexflix.server.config.CacheConfig;
 import nu.fgv.spexflix.server.util.StoredText;
 import nu.fgv.spexflix.server.util.TextException;
+import nu.fgv.spexflix.server.util.image.SafeSvg;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
@@ -39,7 +40,7 @@ import java.util.function.Supplier;
 
 /**
  * Spexipedia's GraphQL API: its public base data (spex with category and poster) and, with {@code SYNC},
- * its change feed. Posters are fetched from Spexipedia's public image addresses.
+ * its change feed. Posters are fetched from Spexipedia's public image addresses, an SVG one as it is.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -48,7 +49,7 @@ import java.util.function.Supplier;
 public class SpexipediaClient {
 
     static final int PAGE_SIZE = 500;
-    private static final String SPEX_FIELDS = "id year title revival retired parent { id } category { id name } poster { pageJpegUrl }";
+    private static final String SPEX_FIELDS = "id year title revival retired parent { id } category { id name } poster { pageJpegUrl svgUrl }";
     private static final String ALL_SPEX = """
             query AllSpex {
                 spexAll(includeRetired: true) { %s }
@@ -134,16 +135,43 @@ public class SpexipediaClient {
     }
 
     /**
-     * A spex's poster, or empty when it has none.
+     * A spex's poster, or empty when it has none: the SVG as Spexipedia publishes it when the poster is one, since
+     * everything Spexflix shows a spex poster in is a web page; else, or when the SVG cannot be read or breaks
+     * {@link SafeSvg}'s rules, the page-sized JPEG. A Chromecast never gets a spex poster (it shows the frame beside
+     * the playlist).
      */
     public Optional<Poster> poster(final UUID id) {
-        return spexById(id).map(SpexDto::posterUrl).flatMap(url -> call(() -> {
+        return spexById(id).flatMap(spex -> {
+            final Optional<Poster> svg = spex.posterSvgUrl() == null ? Optional.empty() : svg(spex.posterSvgUrl());
+
+            return svg.isPresent() || spex.posterUrl() == null ? svg : download(spex.posterUrl());
+        });
+    }
+
+    /**
+     * An SVG poster, as {@code image/svg+xml} whatever Spexipedia answered, or empty when it is not one that
+     * {@link SafeSvg} lets through.
+     */
+    private Optional<Poster> svg(final String url) {
+        final Optional<Poster> downloaded;
+
+        try {
+            downloaded = download(url);
+        } catch (final SpexipediaCallException _) {
+            return Optional.empty();
+        }
+        return downloaded.filter(poster -> SafeSvg.isSvg(poster.content()) && SafeSvg.isSafe(poster.content()))
+                .map(poster -> new Poster(poster.content(), SafeSvg.MEDIA_TYPE));
+    }
+
+    private Optional<Poster> download(final String url) {
+        return call(() -> {
             final ResponseEntity<byte[]> response = mediaClient.get().uri(URI.create(url)).retrieve().toEntity(byte[].class);
             final MediaType contentType = response.getHeaders().getContentType();
 
             return response.getBody() == null || contentType == null ? Optional.<Poster>empty()
                     : Optional.of(new Poster(response.getBody(), contentType.toString()));
-        }));
+        });
     }
 
     record IdRef(String id) {
@@ -152,7 +180,7 @@ public class SpexipediaClient {
     record CategoryNode(String id, @Nullable String name) {
     }
 
-    record PosterNode(@Nullable String pageJpegUrl) {
+    record PosterNode(@Nullable String pageJpegUrl, @Nullable String svgUrl) {
     }
 
     record SpexNode(String id, @Nullable String year, @Nullable String title, @Nullable Boolean revival,
@@ -164,7 +192,8 @@ public class SpexipediaClient {
                     parent == null ? null : UUID.fromString(parent.id()),
                     category == null ? null : UUID.fromString(category.id()),
                     category == null ? null : category.name(),
-                    Boolean.TRUE.equals(retired), poster == null ? null : poster.pageJpegUrl());
+                    Boolean.TRUE.equals(retired), poster == null ? null : poster.pageJpegUrl(),
+                    poster == null ? null : poster.svgUrl());
         }
     }
 

@@ -17,16 +17,29 @@
 package nu.fgv.spexflix.server.spex;
 
 import nu.fgv.spexflix.server.AbstractIntegrationTest;
+import nu.fgv.spexflix.server.config.CacheConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.util.LinkedMultiValueMap;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -43,6 +56,8 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
 
     @TempDir
     private Path folder;
+    @Autowired
+    private CacheManager cacheManager;
     @Autowired
     private SpexipediaSync sync;
 
@@ -69,6 +84,127 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
         graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE)).document(query).variable("id", unpublished).execute()
                 .path("spexipediaVideo").valueIsNull();
         expectError(graphQl(EDITOR).document(query).variable("id", published).execute(), "FORBIDDEN");
+    }
+
+    @Test
+    void anUploadedGifPosterKeepsItsTypeForSpexipediaAndTheApi() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+
+        form.add("file", new ByteArrayResource(new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0}) {
+            @Override
+            public String getFilename() {
+                return "poster.gif";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/gif");
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.gif"));
+    }
+
+    @Test
+    void anUploadedTiffPosterIsStoredAndServedAsAPng() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        final java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+        form.add("file", new ByteArrayResource(tiff.toByteArray()) {
+            @Override
+            public String getFilename() {
+                return "poster.tiff";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/png");
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.png"));
+    }
+
+    @Test
+    void anUploadedSvgPosterIsKeptAsAVector() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\" style=\"fill: red\"/></svg>"
+                .getBytes(StandardCharsets.UTF_8);
+
+        form.add("file", new ByteArrayResource(svg) {
+            @Override
+            public String getFilename() {
+                return "poster.svg";
+            }
+        });
+        assertThat(http().post().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(VIEWER))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/svg+xml");
+        assertThat(poster.getHeaders().getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        assertThat(poster.getBody()).isEqualTo(svg);
+        graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE))
+                .document("query($id: ID!) { spexipediaVideo(id: $id) { posterUrl } }").variable("id", videoId).execute()
+                .path("spexipediaVideo.posterUrl").entity(String.class).satisfies(url ->
+                        assertThat(url).contains(videoId).endsWith("/poster-uploaded.svg"));
+    }
+
+    @Test
+    void aVideoWithoutAPosterOfItsOwnShowsTheSpexPosterAsSvgWhenItIsOne() {
+        final String videoId = graphQl(EDITOR)
+                .document("mutation { videoCreate(input: {spexIds: [\"00000000-0000-7000-8000-000000000001\"]}) { id } }")
+                .execute().path("videoCreate.id").entity(String.class).get();
+        final String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>";
+
+        SPEXIPEDIA.stubFor(post(urlEqualTo("/api/graphql"))
+                .withRequestBody(containing("SpexById"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {"data": {"spex": {"id": "%1$s", "year": "2024", "title": "Cleopatra", "revival": false, "retired": false,
+                                           "parent": null, "category": null,
+                                           "poster": {"pageJpegUrl": "%2$s/media/images/p/page.jpg", "svgUrl": "%2$s/media/images/p/image.svg"}}}}"""
+                        .formatted(SPEX_ID, SPEXIPEDIA.baseUrl()))));
+        SPEXIPEDIA.stubFor(get("/media/images/p/image.svg")
+                .willReturn(aResponse().withHeader("Content-Type", "image/svg+xml").withBody(svg)));
+        SPEXIPEDIA.stubFor(get("/media/images/p/page.jpg")
+                .willReturn(aResponse().withHeader("Content-Type", "image/jpeg")
+                        .withBody(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0})));
+        Objects.requireNonNull(cacheManager.getCache(CacheConfig.SPEX_POSTERS)).clear();
+
+        final ResponseEntity<byte[]> poster = http().get().uri("/api/videos/{id}/poster", videoId)
+                .header(HttpHeaders.AUTHORIZATION, token(EDITOR))
+                .retrieve().toEntity(byte[].class);
+
+        assertThat(poster.getHeaders().getContentType()).hasToString("image/svg+xml");
+        assertThat(poster.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(poster.getHeaders().getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        assertThat(new String(Objects.requireNonNull(poster.getBody()), StandardCharsets.UTF_8)).isEqualTo(svg);
     }
 
     @Test
