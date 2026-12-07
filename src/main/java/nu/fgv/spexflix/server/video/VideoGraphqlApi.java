@@ -258,6 +258,11 @@ public class VideoGraphqlApi {
     }
 
     @MutationMapping
+    public int videosPublish(@Argument final @Nullable List<UUID> ids) {
+        return service.publishAll(ids);
+    }
+
+    @MutationMapping
     public VideoDto videoTrash(@Argument final UUID id) {
         return service.trash(id, true);
     }

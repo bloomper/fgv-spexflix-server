@@ -77,6 +77,10 @@ public class VideoService {
     private static final int MAX_TEXT = 255;
     private static final int MAX_CHAPTERS = 200;
     private static final int MAX_SPEX = 20;
+    /**
+     * The most videos {@link #publishAll(List)} publishes by id.
+     */
+    static final int MAX_BULK = 1000;
 
     private final VideoRepository videoRepository;
     private final VideoKindService kindService;
@@ -489,13 +493,44 @@ public class VideoService {
         if (published && video.getStatus() != VideoStatus.READY) {
             throw new BadRequestException("error.video.notReady");
         }
+        setPublished(video, published);
+        return VideoDtos.toDto(video);
+    }
+
+    /**
+     * EDITOR. Publishes the videos given, or without ids every unpublished one, each as {@link #publish(UUID, boolean)}
+     * does (publishing date, audit log). Only {@code READY} videos outside the trash are published; others, and videos
+     * already published, are left as they are. Returns how many were published.
+     */
+    @Transactional
+    public int publishAll(final @Nullable List<UUID> ids) {
+        callerService.current().requireEditor();
+        if (ids != null && ids.size() > MAX_BULK) {
+            throw new BadRequestException("error.video.tooMany", MAX_BULK);
+        }
+
+        final List<Video> candidates = ids == null ? videoRepository.findNotTrashed()
+                : ids.stream().distinct()
+                .map(id -> videoRepository.findByUuid(id).orElseThrow(() -> new ResourceNotFoundException("error.video.notFound", id)))
+                .toList();
+        int published = 0;
+
+        for (final Video video : candidates) {
+            if (!video.isPublished() && !video.isTrashed() && video.getStatus() == VideoStatus.READY) {
+                setPublished(video, true);
+                published++;
+            }
+        }
+        return published;
+    }
+
+    private void setPublished(final Video video, final boolean published) {
         video.setPublished(published);
         if (published && video.getPublishedAt() == null) {
             video.setPublishedAt(clock.instant());
         }
         auditService.record(published ? "PUBLISH" : "UNPUBLISH", "VIDEO", video.getUuid(),
                 StoredText.of(published ? "audit.video.publish" : "audit.video.unpublish", video.getTitle()));
-        return VideoDtos.toDto(video);
     }
 
     @Transactional
