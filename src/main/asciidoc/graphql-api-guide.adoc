@@ -91,6 +91,7 @@ A video is usually about one spex in Spexipedia, but can be about several, e.g. 
 A revival is a spex of its own in Spexipedia; each linked spex keeps its original (``VideoSpex.familyId``), so filtering on an original (``VideoFilter.spexId``) also gives the videos of its revivals, and ``spexSearch`` lists revivals right after their original.
 A video starts unpublished, waiting for its file.
 Its file is uploaded with tus (see the xref:api-guide.adoc[HTTP API]) and given to ``videoSetFile``, which queues it.
+Only a ``READY`` video can be published (``videoPublish``); after an import, ``videosPublish`` publishes many at once, the ones given or every unpublished one, each as ``videoPublish`` would.
 
 Every video has a kind (``videoKinds``), e.g. a full show or a trailer, with a Swedish and an English name.
 Admins add, rename, reorder and delete kinds; the first is the default for new videos, and a kind that any video uses, trashed ones included, cannot be deleted.

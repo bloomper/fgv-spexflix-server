@@ -269,6 +269,30 @@ class VideoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void editorsPublishTheReadyVideosGivenOrEveryUnpublishedOne() throws Exception {
+        final String first = readyVideo(folder, false);
+        final String second = readyVideo(folder, false);
+        final String waiting = graphQl(EDITOR)
+                .document("mutation { videoCreate(input: {spexIds: [\"00000000-0000-7000-8000-000000000001\"]}) { id } }")
+                .execute()
+                .path("videoCreate.id").entity(String.class).get();
+
+        expectError(graphQl(VIEWER).document("mutation { videosPublish }").execute(), "FORBIDDEN");
+        // The video waiting for its file is left as it is
+        graphQl(EDITOR).document("mutation($ids: [ID!]) { videosPublish(ids: $ids) }").variable("ids", java.util.List.of(first, waiting))
+                .execute().path("videosPublish").entity(Integer.class).isEqualTo(1);
+        graphQl(EDITOR).document("mutation { videosPublish }").execute().path("videosPublish").entity(Integer.class).isEqualTo(1);
+        graphQl(EDITOR).document("mutation { videosPublish }").execute().path("videosPublish").entity(Integer.class).isEqualTo(0);
+
+        graphQl(VIEWER).document("{ videos { id publishedAt } }").execute()
+                .path("videos[*].id").entityList(String.class).hasSize(2).contains(first, second)
+                .path("videos[*].publishedAt").entityList(String.class).hasSize(2);
+        // Each is published as videoPublish publishes it: in the audit log
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM audit_entry WHERE action = 'PUBLISH' AND entity_type = 'VIDEO'")
+                .query(Integer.class).single()).isEqualTo(2);
+    }
+
+    @Test
     void trashedVideosAreDeletedOnlyByAdmins() throws Exception {
         final String videoId = readyVideo(folder, true);
 

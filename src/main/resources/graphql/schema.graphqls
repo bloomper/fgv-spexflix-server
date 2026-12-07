@@ -81,6 +81,8 @@ type Mutation {
     videoSetFile(id: ID!, uploadId: String!): Video!
     "EDITOR. Only READY videos can be published."
     videoPublish(id: ID!, published: Boolean!): Video!
+    "EDITOR. Publishes the videos given (at most 1000), or without ids every unpublished one, each as videoPublish does; only READY videos outside the trash are published, and the rest, like videos already published, are left as they are. Returns how many were published."
+    videosPublish(ids: [ID!]): Int!
     "EDITOR."
     videoTrash(id: ID!): Video!
     "EDITOR."
