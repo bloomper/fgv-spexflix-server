@@ -119,6 +119,10 @@ type Mutation {
     collectionCreate(input: CollectionInput!): Collection!
     "EDITOR. Replaces the title, description and videos."
     collectionUpdate(id: ID!, input: CollectionInput!): Collection!
+    "EDITOR. Merges collections into the target: their videos are appended to its own, in their order and without repeating one it holds, and the other collections are removed (the videos stay; the change log says what they held). The target keeps its title, and its description unless it has none."
+    collectionsMerge(targetId: ID!, sourceIds: [ID!]!): CollectionMergeResult!
+    "EDITOR. Moves the videos given into a new collection, in the order they have now. At least one must stay. Returns the new collection."
+    collectionSplit(id: ID!, videoIds: [ID!]!, title: String!): Collection!
     "ADMIN. The videos stay."
     collectionDelete(id: ID!): Void
     "USER. At most 200 per user."
@@ -468,6 +472,16 @@ type MaintenanceJobStatus {
     lastFinishedAt: Instant
     "Whether the latest run finished without an error; null while it runs."
     lastSucceeded: Boolean
+}
+
+"What a merge of collections did."
+type CollectionMergeResult {
+    "The collection the others were merged into."
+    collection: Collection!
+    "How many videos it gained."
+    added: Int!
+    "How many collections were removed."
+    removed: Int!
 }
 
 "Videos grouped in an order of their own, e.g. a spex's shows over the years."
