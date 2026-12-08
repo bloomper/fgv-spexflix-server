@@ -30,6 +30,7 @@ import org.springframework.stereotype.Controller;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -42,8 +43,10 @@ import java.util.UUID;
 public class CollectionGraphqlApi {
 
     private final CollectionService service;
+    private final CollectionRestructuring restructuring;
 
-    public CollectionGraphqlApi(final CollectionService service) {
+    public CollectionGraphqlApi(final CollectionService service, final CollectionRestructuring restructuring) {
+        this.restructuring = restructuring;
         this.service = service;
     }
 
@@ -79,6 +82,21 @@ public class CollectionGraphqlApi {
     @MutationMapping
     public CollectionDto collectionUpdate(@Argument final UUID id, @Argument final CollectionInput input) {
         return service.update(id, input);
+    }
+
+    public record CollectionMergeResultDto(CollectionDto collection, int added, int removed) {
+    }
+
+    @MutationMapping
+    public CollectionMergeResultDto collectionsMerge(@Argument final UUID targetId, @Argument final List<UUID> sourceIds) {
+        final CollectionRestructuring.MergeResult result = restructuring.merge(targetId, sourceIds);
+
+        return new CollectionMergeResultDto(Objects.requireNonNull(service.collection(result.collectionId())), result.added(), result.removed());
+    }
+
+    @MutationMapping
+    public CollectionDto collectionSplit(@Argument final UUID id, @Argument final List<UUID> videoIds, @Argument final String title) {
+        return Objects.requireNonNull(service.collection(restructuring.split(id, videoIds, title)));
     }
 
     @MutationMapping
