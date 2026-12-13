@@ -22,6 +22,7 @@ import nu.fgv.spexflix.server.user.Caller;
 import nu.fgv.spexflix.server.user.CallerService;
 import nu.fgv.spexflix.server.util.error.BadRequestException;
 import nu.fgv.spexflix.server.video.Video;
+import nu.fgv.spexflix.server.video.VideoAudience;
 import nu.fgv.spexflix.server.video.VideoDtos;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoDto;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoFilter;
@@ -82,11 +83,14 @@ public class PlaybackService {
     private final Duration margin;
     private final Clock clock;
 
+    private final VideoAudience audience;
+
     public PlaybackService(final VideoService videoService, final VideoRepository videoRepository,
                            final WatchProgressRepository progressRepository, final WatchListEntryRepository watchListRepository,
                            final VideoRatingRepository ratingRepository, final VideoLikeRepository likeRepository,
                            final CallerService callerService, final PlaybackSigner signer, final SpexflixProperties properties,
-                           final Clock clock) {
+                           final Clock clock, final VideoAudience audience) {
+        this.audience = audience;
         this.videoService = videoService;
         this.videoRepository = videoRepository;
         this.progressRepository = progressRepository;
@@ -522,8 +526,9 @@ public class PlaybackService {
     }
 
     private List<VideoDto> listedInOrder(final List<Long> ids) {
+        final Caller caller = callerService.current();
         final Map<Long, Video> videos = videoRepository.findAllById(ids).stream()
-                .filter(Video::isListed)
+                .filter(video -> audience.sees(video, caller))
                 .collect(Collectors.toMap(Video::getId, video -> video));
 
         return ids.stream().map(videos::get).filter(Objects::nonNull).map(VideoDtos::toDto).toList();

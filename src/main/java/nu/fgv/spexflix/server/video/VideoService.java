@@ -93,11 +93,14 @@ public class VideoService {
     private final AuditService auditService;
     private final Clock clock;
 
+    private final VideoAudience audience;
+
     public VideoService(final VideoRepository videoRepository, final VideoKindService kindService,
                         final ProcessingJobRepository jobRepository,
                         final CallerService callerService, final SpexService spexService, final UploadService uploadService,
                         final MediaStorage storage, final Transcoder transcoder, final AuditService auditService,
-                        final Clock clock) {
+                        final Clock clock, final VideoAudience audience) {
+        this.audience = audience;
         this.videoRepository = videoRepository;
         this.kindService = kindService;
         this.jobRepository = jobRepository;
@@ -128,7 +131,7 @@ public class VideoService {
 
         final boolean all = filter != null && Boolean.TRUE.equals(filter.includeUnpublished()) && caller.isEditor();
 
-        return (all ? videoRepository.findNotTrashed() : videoRepository.findListed()).stream()
+        return (all ? videoRepository.findNotTrashed() : audience.listed(caller)).stream()
                 .filter(video -> filter == null || filter.categoryId() == null || filter.categoryId().equals(categoryId(video)))
                 .filter(video -> filter == null || filter.year() == null || filter.year().equals(video.getYear()))
                 .filter(video -> filter == null || filter.fromYear() == null || (video.getYear() != null && video.getYear() >= filter.fromYear()))
@@ -145,7 +148,7 @@ public class VideoService {
 
         caller.requireUser();
         return videoRepository.findByUuid(id)
-                .filter(video -> video.isListed() || caller.isEditor())
+                .filter(video -> caller.isEditor() || audience.sees(video, caller))
                 .map(VideoDtos::toDto)
                 .orElse(null);
     }
@@ -160,7 +163,7 @@ public class VideoService {
         caller.requireUser();
 
         final Video video = videoRepository.findByUuid(id)
-                .filter(candidate -> candidate.isListed() || caller.isEditor())
+                .filter(candidate -> caller.isEditor() || audience.sees(candidate, caller))
                 .orElseThrow(() -> new ResourceNotFoundException("error.video.notFound", id));
 
         video.getSpex().size();
@@ -170,18 +173,26 @@ public class VideoService {
 
     @Transactional(readOnly = true)
     public List<VideoDto> recent(final int limit) {
-        callerService.current().requireUser();
-        return videoRepository.findRecent(PageRequest.of(0, Math.clamp(limit, 1, 50))).stream().map(VideoDtos::toDto).toList();
+        final Caller caller = callerService.current();
+
+        caller.requireUser();
+        return audience.listed(caller).stream()
+                .sorted(Comparator.comparing(Video::getPublishedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(Math.clamp(limit, 1, 50))
+                .map(VideoDtos::toDto)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<CategoryDto> categories() {
-        callerService.current().requireUser();
+        final Caller caller = callerService.current();
+
+        caller.requireUser();
 
         final Map<UUID, String> names = new HashMap<>();
         final Map<UUID, Integer> counts = new HashMap<>();
 
-        for (final Video video : videoRepository.findListed()) {
+        for (final Video video : audience.listed(caller)) {
             final UUID categoryId = categoryId(video);
 
             if (categoryId != null) {
@@ -197,8 +208,10 @@ public class VideoService {
 
     @Transactional(readOnly = true)
     public List<Integer> years() {
-        callerService.current().requireUser();
-        return videoRepository.findListed().stream().map(Video::getYear).filter(Objects::nonNull).distinct()
+        final Caller caller = callerService.current();
+
+        caller.requireUser();
+        return audience.listed(caller).stream().map(Video::getYear).filter(Objects::nonNull).distinct()
                 .sorted(Comparator.reverseOrder()).toList();
     }
 
@@ -216,7 +229,7 @@ public class VideoService {
             return List.of();
         }
         return videoRepository.search("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", caller.isEditor())
-                .stream().limit(50).map(VideoDtos::toDto).toList();
+                .stream().filter(video -> caller.isEditor() || audience.sees(video, caller)).limit(50).map(VideoDtos::toDto).toList();
     }
 
     @Transactional(readOnly = true)
@@ -267,8 +280,15 @@ public class VideoService {
             }
             refs.add(ref);
         }
+
+        final boolean participantsOnly = input.participantsOnly() != null ? input.participantsOnly() : video.isParticipantsOnly();
+
+        if (participantsOnly && refs.isEmpty()) {
+            throw new BadRequestException("error.video.participantsWithoutSpex");
+        }
         video.getSpex().clear();
         video.getSpex().addAll(refs);
+        video.setParticipantsOnly(participantsOnly);
 
         final SpexRef main = video.mainSpex();
         final String title = StringUtils.hasText(input.title()) ? input.title().strip() : main != null ? main.getTitle() : null;

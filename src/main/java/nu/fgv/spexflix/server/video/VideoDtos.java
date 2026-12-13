@@ -47,7 +47,7 @@ public final class VideoDtos {
                 video.getRenditions().stream().map(r -> new RenditionDto(r.getHeight(), r.getWidth(), r.getBitrateKbps(), r.isCopied(), r.getSize())).toList(),
                 video.getChapters().stream().map(c -> new ChapterDto(c.getStartSeconds(), c.getTitle(), c.getSpexifyTrackId(), c.getSpexifyTrackTitle())).toList(),
                 video.getSubtitles().stream().map(s -> new SubtitleDto(s.getLanguage(), s.getLabel())).toList(),
-                video.getCreatedAt(), video.getLastModifiedAt());
+                video.getCreatedAt(), video.getLastModifiedAt(), video.isParticipantsOnly());
     }
 
     /**
@@ -82,7 +82,7 @@ public final class VideoDtos {
                            @Nullable String originalName, @Nullable Double originalSize, boolean originalKept,
                            boolean hasThumbnails, @Nullable Double posterSeconds, List<RenditionDto> renditions,
                            List<ChapterDto> chapters, List<SubtitleDto> subtitles, Instant createdAt,
-                           @Nullable Instant lastModifiedAt) {
+                           @Nullable Instant lastModifiedAt, boolean participantsOnly) {
     }
 
     public record VideoSpexDto(UUID id, @Nullable String title, @Nullable Integer year, @Nullable Boolean revival,
@@ -121,7 +121,7 @@ public final class VideoDtos {
     public record VideoInput(@Nullable List<UUID> spexIds, @Nullable String title, @Nullable Integer year,
                              @Nullable UUID kindId,
                              @Nullable String performance, @Nullable String performanceDate,
-                             @Nullable String description) {
+                             @Nullable String description, @Nullable Boolean participantsOnly) {
     }
 
     public record ChapterInput(int startSeconds, String title, @Nullable UUID spexifyTrackId,

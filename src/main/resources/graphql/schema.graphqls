@@ -267,6 +267,8 @@ input VideoInput {
     "yyyy-mm-dd"
     performanceDate: String
     description: String
+    "Only for members active in one of the video's spex, and editors; only for a video about a spex. Kept as it is when left out."
+    participantsOnly: Boolean
 }
 
 input ChapterInput {
@@ -324,6 +326,8 @@ type Video {
     height: Int
     published: Boolean!
     publishedAt: Instant
+    "Shown only to members active in one of its spex (Spexregister) and to editors; never offered to Spexipedia or Spexify."
+    participantsOnly: Boolean!
     trashedAt: Instant
     originalName: String
     originalSize: Float

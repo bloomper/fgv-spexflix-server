@@ -99,6 +99,10 @@ public abstract class AbstractIntegrationTest {
     protected static final String UNBOUND_MCP_CLIENT_ID = "fgv-spexflix-mcp-unbound";
     protected static final String MCP_PATH = "/api/mcp";
     protected static final String SPEX_ID = "00000000-0000-7000-8000-000000000001";
+    /**
+     * Spexregister's GraphQL API, on the same WireMock server as Spexipedia's.
+     */
+    protected static final String SPEXREGISTER_GRAPHQL = "/spexregister/api/graphql";
     protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().dynamicPort());
     protected static final WireMockServer SPEXIFY = new WireMockServer(options().dynamicPort());
     protected static final Path MEDIA = Path.of("build/integrationtest-data/media").toAbsolutePath();
@@ -140,6 +144,7 @@ public abstract class AbstractIntegrationTest {
         // Tests pull the feed themselves
         registry.add("spexflix.spexipedia.sync-enabled", () -> "false");
         registry.add("spexflix.spexify.graphql-url", () -> SPEXIFY.baseUrl() + "/api/graphql");
+        registry.add("spexflix.spexregister.graphql-url", () -> SPEXIPEDIA.baseUrl() + SPEXREGISTER_GRAPHQL);
     }
 
     /**
@@ -345,6 +350,18 @@ public abstract class AbstractIntegrationTest {
                                            "category": {"id": "00000000-0000-7000-8000-000000000001", "name": "Chalmersspexet"}}}}""")));
     }
 
+    /**
+     * Spexregister answering that every member was active in these spex (role {@code MEDIA}).
+     */
+    protected static void activeIn(final String... spexIds) {
+        final String ids = java.util.Arrays.stream(spexIds).map(id -> "\"" + id + "\"").collect(java.util.stream.Collectors.joining(", "));
+
+        SPEXIPEDIA.stubFor(post(urlEqualTo(SPEXREGISTER_GRAPHQL))
+                .withRequestBody(containing("MediaUserSpex"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"data\": {\"mediaUserSpex\": [" + ids + "]}}")));
+    }
+
     protected static void spexipediaDown() {
         SPEXIPEDIA.resetAll();
         SPEXIPEDIA.stubFor(post(urlEqualTo("/api/graphql")).willReturn(aResponse().withStatus(503)));
@@ -388,6 +405,7 @@ public abstract class AbstractIntegrationTest {
         storage.wipe();
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         spexipediaUp();
+        activeIn();
         spexifyUp();
     }
 
