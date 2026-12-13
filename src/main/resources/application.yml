@@ -143,6 +143,10 @@ spexflix:
     sync-enabled: ${API_SPEXIPEDIA_SYNC_ENABLED:true}
   spexify:
     graphql-url: ${API_SPEXIFY_GRAPHQL_URL:}
+  spexregister:
+    # Asked (role MEDIA) which spex a member was active in, for videos shown only to those active in their spex
+    graphql-url: ${API_SPEXREGISTER_GRAPHQL_URL:https://api.register.fgv.local.nu:8443/api/graphql}
+    participation: 10m
   data:
     import-sample-data: ${API_IMPORT_SAMPLE_DATA:false}
     sample-data-size: ${API_SAMPLE_DATA_SIZE:small}

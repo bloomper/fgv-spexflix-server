@@ -23,6 +23,7 @@ import nu.fgv.spexflix.server.util.error.BadRequestException;
 import nu.fgv.spexflix.server.util.error.ResourceNotFoundException;
 import nu.fgv.spexflix.server.video.Chapter;
 import nu.fgv.spexflix.server.video.Video;
+import nu.fgv.spexflix.server.video.VideoAudience;
 import nu.fgv.spexflix.server.video.VideoDtos;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoDto;
 import nu.fgv.spexflix.server.video.VideoService;
@@ -66,8 +67,11 @@ public class PlaylistService {
     private final AppUserRepository userRepository;
     private final Clock clock;
 
+    private final VideoAudience audience;
+
     public PlaylistService(final PlaylistRepository repository, final VideoService videoService, final CallerService callerService,
-                           final AppUserRepository userRepository, final Clock clock) {
+                           final AppUserRepository userRepository, final Clock clock, final VideoAudience audience) {
+        this.audience = audience;
         this.repository = repository;
         this.videoService = videoService;
         this.callerService = callerService;
@@ -244,8 +248,9 @@ public class PlaylistService {
     }
 
     private PlaylistDto toDto(final Playlist playlist, final AppUser caller, final @Nullable AppUser owner) {
+        final Caller viewer = callerService.current();
         final List<PlaylistItemDto> items = playlist.getItems().stream()
-                .filter(item -> item.getVideo().isListed())
+                .filter(item -> audience.sees(item.getVideo(), viewer))
                 .map(item -> new PlaylistItemDto(item.getUuid(), VideoDtos.toDto(item.getVideo()), item.getStartSeconds(),
                         item.getEndSeconds(), item.getTitle()))
                 .toList();

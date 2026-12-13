@@ -42,12 +42,21 @@ public interface VideoRepository extends JpaRepository<Video, Long> {
     List<Video> findNotTrashed();
 
     @Query("""
-            SELECT v FROM Video v WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY
+            SELECT v FROM Video v WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY AND v.participantsOnly = FALSE
             ORDER BY v.year DESC, v.title ASC""")
     List<Video> findListed();
 
+    /**
+     * Videos for participants that are published, processed and not in the trash, whoever they are for.
+     */
     @Query("""
             SELECT v FROM Video v WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY
+              AND v.participantsOnly = TRUE
+            ORDER BY v.year DESC, v.title ASC""")
+    List<Video> findListedForParticipants();
+
+    @Query("""
+            SELECT v FROM Video v WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY AND v.participantsOnly = FALSE
             ORDER BY v.publishedAt DESC""")
     List<Video> findRecent(Pageable pageable);
 
@@ -58,7 +67,7 @@ public interface VideoRepository extends JpaRepository<Video, Long> {
 
     @Query("""
             SELECT DISTINCT v FROM Video v JOIN v.spex s
-            WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY
+            WHERE v.trashedAt IS NULL AND v.published = TRUE AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY AND v.participantsOnly = FALSE
               AND (s.id IN :spexIds OR s.parentId IN :spexIds)""")
     List<Video> findListedBySpex(@org.springframework.data.repository.query.Param("spexIds") java.util.Collection<java.util.UUID> spexIds);
 

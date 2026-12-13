@@ -15,6 +15,7 @@
  */
 package nu.fgv.spexflix.server.video;
 
+import nu.fgv.spexflix.server.user.ParticipationService;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.audit.AuditService;
 import nu.fgv.spexflix.server.user.CallerService;
@@ -54,6 +55,8 @@ class CollectionServiceTest {
     @Mock
     private VideoCollectionRepository repository;
     @Mock
+    private ParticipationService participationService;
+    @Mock
     private VideoRepository videoRepository;
     @Mock
     private CallerService callerService;
@@ -75,7 +78,7 @@ class CollectionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CollectionService(repository, videoRepository, callerService, auditService);
+        service = new CollectionService(repository, videoRepository, callerService, auditService, new VideoAudience(videoRepository, participationService));
         show = kind(1);
         trailer = kind(2);
         lenient().when(callerService.current()).thenReturn(TestCallers.viewer());

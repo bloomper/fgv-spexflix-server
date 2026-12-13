@@ -16,6 +16,8 @@
 
 package nu.fgv.spexflix.server.playback;
 
+import nu.fgv.spexflix.server.video.VideoAudience;
+import nu.fgv.spexflix.server.user.ParticipationService;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.config.SpexflixProperties;
 import nu.fgv.spexflix.server.user.AppUser;
@@ -70,6 +72,8 @@ class PlaybackServiceTest {
     @Mock
     private VideoService videoService;
     @Mock
+    private ParticipationService participationService;
+    @Mock
     private VideoRepository videoRepository;
     @Mock
     private WatchProgressRepository progressRepository;
@@ -92,7 +96,7 @@ class PlaybackServiceTest {
                 null, null, null, null);
 
         service = new PlaybackService(videoService, videoRepository, progressRepository, watchListRepository, ratingRepository, likeRepository, callerService,
-                new PlaybackSigner(properties), properties, Clock.fixed(NOW, ZoneOffset.UTC));
+                new PlaybackSigner(properties), properties, Clock.fixed(NOW, ZoneOffset.UTC), new VideoAudience(videoRepository, participationService));
         video = new Video();
         video.setId(1L);
         video.setUuid(uuid(1));

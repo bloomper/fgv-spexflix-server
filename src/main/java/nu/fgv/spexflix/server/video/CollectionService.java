@@ -71,16 +71,19 @@ public class CollectionService {
     private final CallerService callerService;
     private final AuditService auditService;
 
+    private final VideoAudience audience;
+
     public CollectionService(final VideoCollectionRepository repository, final VideoRepository videoRepository,
-                             final CallerService callerService, final AuditService auditService) {
+                             final CallerService callerService, final AuditService auditService, final VideoAudience audience) {
+        this.audience = audience;
         this.repository = repository;
         this.videoRepository = videoRepository;
         this.callerService = callerService;
         this.auditService = auditService;
     }
 
-    private static boolean visible(final Video video, final Caller caller) {
-        return caller.isEditor() ? !video.isTrashed() : video.isListed();
+    private boolean visible(final Video video, final Caller caller) {
+        return caller.isEditor() ? !video.isTrashed() : audience.sees(video, caller);
     }
 
     private static @Nullable String blankToNull(final @Nullable String value, final int max) {
@@ -93,7 +96,7 @@ public class CollectionService {
         return stripped.length() > max ? stripped.substring(0, max) : stripped;
     }
 
-    private static CollectionDto toDto(final VideoCollection collection, final Caller caller) {
+    private CollectionDto toDto(final VideoCollection collection, final Caller caller) {
         return new CollectionDto(collection.getUuid(), collection.getTitle(), collection.getDescription(),
                 collection.getVideos().stream().filter(video -> visible(video, caller)).map(VideoDtos::toDto).toList(),
                 collection.getCreatedAt(), collection.getLastModifiedAt());
@@ -163,7 +166,7 @@ public class CollectionService {
         }
         for (final VideoCollection collection : repository.findContaining(List.of(videoId))) {
             final List<Video> videos = collection.getVideos().stream()
-                    .filter(video -> video.isListed() || video.getId().equals(current.getId()))
+                    .filter(video -> audience.sees(video, caller) || video.getId().equals(current.getId()))
                     .toList();
             final int index = videos.indexOf(current);
 
@@ -179,7 +182,7 @@ public class CollectionService {
         }
 
         final List<Video> siblings = videoRepository.findAboutSpex(List.of(main.familyId())).stream()
-                .filter(video -> video.isListed() || video.getId().equals(current.getId()))
+                .filter(video -> audience.sees(video, caller) || video.getId().equals(current.getId()))
                 .sorted(SPEX_ORDER)
                 .toList();
         final int index = siblings.indexOf(current);

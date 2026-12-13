@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,6 +85,40 @@ class VideoIntegrationTest extends AbstractIntegrationTest {
         try (var files = Files.list(MEDIA.resolve("originals").resolve(uuid))) {
             assertThat(files.map(file -> file.getFileName().toString())).anyMatch(name -> name.startsWith("original."));
         }
+    }
+
+    @Test
+    void aVideoForParticipantsIsSeenByMembersActiveInItsSpexAndEditorsOnly() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final String query = "query($id: ID!) { videos { id } video(id: $id) { id participantsOnly } years }";
+
+        graphQl(EDITOR).document("mutation($id: ID!, $spex: ID!) { videoUpdate(id: $id, input: {spexIds: [$spex], participantsOnly: true}) { participantsOnly } }")
+                .variables(Map.of("id", videoId, "spex", SPEX_ID)).execute()
+                .path("videoUpdate.participantsOnly").entity(Boolean.class).isEqualTo(true);
+
+        graphQl(VIEWER).document(query).variable("id", videoId).execute()
+                .path("videos").entityList(Object.class).hasSize(0)
+                .path("video").valueIsNull()
+                .path("years").entityList(Object.class).hasSize(0);
+        expectError(graphQl(VIEWER).document("query($id: ID!) { playback(videoId: $id) { masterUrl } }").variable("id", videoId).execute(),
+                "NOT_FOUND");
+
+        activeIn("00000000-0000-7000-8000-0000000000ff", SPEX_ID);
+
+        graphQl(VIEWER).document(query).variable("id", videoId).execute()
+                .path("videos[*].id").entityList(String.class).containsExactly(videoId)
+                .path("video.participantsOnly").entity(Boolean.class).isEqualTo(true)
+                .path("years").entityList(Integer.class).containsExactly(2024);
+        graphQl(VIEWER).document("query($id: ID!) { playback(videoId: $id) { masterUrl } }").variable("id", videoId).execute()
+                .errors().verify().path("playback.masterUrl").hasValue();
+
+        activeIn();
+
+        graphQl(EDITOR).document(query).variable("id", videoId).execute()
+                .path("videos[*].id").entityList(String.class).containsExactly(videoId);
+        // Only a video about a spex
+        expectError(graphQl(EDITOR).document("mutation($id: ID!) { videoUpdate(id: $id, input: {title: \"Jubileum\", spexIds: []}) { id } }")
+                .variable("id", videoId).execute(), "BAD_REQUEST");
     }
 
     @Test

@@ -150,6 +150,13 @@ public class Video extends AbstractAuditable {
     @Column(name = "published_at")
     private @Nullable Instant publishedAt;
 
+    /**
+     * Shown only to members active in one of the video's spex (Spexregister) and to editors; only for a video about a
+     * spex.
+     */
+    @Column(name = "participants_only", nullable = false)
+    private boolean participantsOnly;
+
     @Column(name = "trashed_at")
     private @Nullable Instant trashedAt;
 
@@ -184,9 +191,24 @@ public class Video extends AbstractAuditable {
     }
 
     /**
-     * Visible to viewers: published, processed and not in the trash.
+     * Visible to every viewer: published, processed, not in the trash and not only for participants. Who else sees a
+     * video for participants is {@link VideoAudience}'s to say.
      */
     public boolean isListed() {
+        return isListedForParticipants() && !participantsOnly;
+    }
+
+    /**
+     * Visible to those active in its spex: published, processed and not in the trash.
+     */
+    public boolean isListedForParticipants() {
         return published && status == VideoStatus.READY && trashedAt == null;
+    }
+
+    /**
+     * Whether the video is about one of the spex, exactly: a revival is a spex of its own.
+     */
+    public boolean isAboutAny(final java.util.Collection<UUID> spexIds) {
+        return spex.stream().anyMatch(ref -> spexIds.contains(ref.getId()));
     }
 }

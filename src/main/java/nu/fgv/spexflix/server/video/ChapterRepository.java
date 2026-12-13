@@ -33,12 +33,12 @@ import java.util.UUID;
 public interface ChapterRepository extends JpaRepository<Chapter, Long> {
 
     /**
-     * Chapters of listed videos linked to any of the tracks.
+     * Chapters of listed videos linked to any of the tracks; never of videos for participants.
      */
     @Query("""
             SELECT c FROM Chapter c JOIN FETCH c.video v
             WHERE c.spexifyTrackId IN :trackIds AND v.trashedAt IS NULL AND v.published = TRUE
-              AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY
+              AND v.status = nu.fgv.spexflix.server.video.VideoStatus.READY AND v.participantsOnly = FALSE
             ORDER BY v.year DESC, c.startSeconds ASC""")
     List<Chapter> findListedByTracks(@Param("trackIds") Collection<UUID> trackIds);
 }

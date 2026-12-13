@@ -3,6 +3,9 @@ logging:
     path: ./build/integrationtest-data/log_data
 
 spexflix:
+  spexregister:
+    # Not kept: each test says who was active where
+    participation: 0s
   # Scheduled jobs never fire on their own in tests: a test that needs one calls it, so a run at
   # the wrong minute can't hold its lock or change data mid-test
   jobs:

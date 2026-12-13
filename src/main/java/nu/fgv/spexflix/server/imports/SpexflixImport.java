@@ -114,7 +114,7 @@ public class SpexflixImport {
         public UUID apply(final ImportVideo record, final @Nullable UUID existing, final Batch batch) {
             final java.nio.file.Path file = files.require(record.file().sha256());
             final VideoDtos.VideoInput input = new VideoDtos.VideoInput(record.spexIds(), record.title(), record.year(),
-                    videoKind(record.kind(), batch), record.performance(), record.performanceDate(), record.description());
+                    videoKind(record.kind(), batch), record.performance(), record.performanceDate(), record.description(), null);
             final UUID id = existing == null ? videos.create(input).id() : videos.update(existing, input).id();
 
             if (!batch.dryRun()) {

@@ -61,7 +61,11 @@ public class CreditService {
     private final CallerService callerService;
     private final AuditService auditService;
 
-    public CreditService(final VideoRepository videoRepository, final CallerService callerService, final AuditService auditService) {
+    private final VideoAudience audience;
+
+    public CreditService(final VideoRepository videoRepository, final CallerService callerService, final AuditService auditService,
+                         final VideoAudience audience) {
+        this.audience = audience;
         this.videoRepository = videoRepository;
         this.callerService = callerService;
         this.auditService = auditService;
@@ -81,12 +85,12 @@ public class CreditService {
         return stripped.length() > MAX_TEXT ? stripped.substring(0, MAX_TEXT) : stripped;
     }
 
-    private static boolean visible(final Video video, final Caller caller) {
-        return caller.isEditor() ? !video.isTrashed() : video.isListed();
+    private boolean visible(final Video video, final Caller caller) {
+        return caller.isEditor() ? !video.isTrashed() : audience.sees(video, caller);
     }
 
     private List<Video> visibleVideos(final Caller caller) {
-        return caller.isEditor() ? videoRepository.findNotTrashed() : videoRepository.findListed();
+        return caller.isEditor() ? videoRepository.findNotTrashed() : audience.listed(caller);
     }
 
     /**

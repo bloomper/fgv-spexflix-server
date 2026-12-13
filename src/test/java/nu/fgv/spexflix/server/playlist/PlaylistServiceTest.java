@@ -15,6 +15,9 @@
  */
 package nu.fgv.spexflix.server.playlist;
 
+import nu.fgv.spexflix.server.video.VideoRepository;
+import nu.fgv.spexflix.server.video.VideoAudience;
+import nu.fgv.spexflix.server.user.ParticipationService;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.user.AppUser;
 import nu.fgv.spexflix.server.user.AppUserRepository;
@@ -38,6 +41,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.Mockito.mock;
 import static nu.fgv.spexflix.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +63,8 @@ class PlaylistServiceTest {
     @Mock
     private PlaylistRepository repository;
     @Mock
+    private ParticipationService participationService;
+    @Mock
     private VideoService videoService;
     @Mock
     private CallerService callerService;
@@ -71,7 +77,8 @@ class PlaylistServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PlaylistService(repository, videoService, callerService, userRepository, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PlaylistService(repository, videoService, callerService, userRepository, Clock.fixed(NOW, ZoneOffset.UTC),
+                new VideoAudience(mock(VideoRepository.class), participationService));
         tina = new AppUser();
         tina.setId(5L);
         tina.setUsername("tina@spexflix.test");

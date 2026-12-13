@@ -16,6 +16,7 @@
 
 package nu.fgv.spexflix.server.video;
 
+import nu.fgv.spexflix.server.user.ParticipationService;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.audit.AuditService;
 import nu.fgv.spexflix.server.util.StoredText;
@@ -84,6 +85,8 @@ class VideoServiceTest {
     @Mock
     private VideoRepository videoRepository;
     @Mock
+    private ParticipationService participationService;
+    @Mock
     private VideoKindService kindService;
     @Mock
     private ProcessingJobRepository jobRepository;
@@ -147,7 +150,7 @@ class VideoServiceTest {
         storage = new MediaStorage(new SpexflixProperties(null, null, null, null,
                 new SpexflixProperties.Media(root, DataSize.ofGigabytes(1), "https://media.test", "key", null), null, null, null, null));
         service = new VideoService(videoRepository, kindService, jobRepository, callerService, spexService, uploadService, storage, transcoder,
-                auditService, Clock.fixed(NOW, ZoneOffset.UTC));
+                auditService, Clock.fixed(NOW, ZoneOffset.UTC), new VideoAudience(videoRepository, participationService));
         lenient().when(kindService.kindOrDefault(null)).thenReturn(SHOW);
         ready = video(1L, "Cleopatra", VideoStatus.READY, true);
         waiting = video(2L, "Väntar", VideoStatus.UPLOADING, false);
@@ -256,16 +259,20 @@ class VideoServiceTest {
         as(TestCallers.editor());
         when(spexService.byId(uuid(7))).thenReturn(CLEOPATRA);
 
-        final VideoDto created = service.create(new VideoInput(List.of(uuid(7)), null, null, null, " Premiären ", "2024-02-14", null));
+        final VideoDto created = service.create(new VideoInput(List.of(uuid(7)), null, null, null, " Premiären ", "2024-02-14", null, null));
 
         assertThat(created.title()).isEqualTo("Cleopatra");
         assertThat(created.year()).isEqualTo(2024);
         assertThat(created.kind().nameEn()).isEqualTo("Show");
         assertThat(created.performance()).isEqualTo("Premiären");
         assertThat(created.performanceDate()).isEqualTo(LocalDate.of(2024, 2, 14).toString());
-        assertThatThrownBy(() -> service.create(new VideoInput(List.of(uuid(7)), null, null, null, null, "14/2", null)))
+        assertThatThrownBy(() -> service.create(new VideoInput(List.of(uuid(7)), null, null, null, null, "14/2", null, null)))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.create(new VideoInput(List.of(), " ", null, null, null, null, null)))
+        assertThatThrownBy(() -> service.create(new VideoInput(List.of(), " ", null, null, null, null, null, null)))
+                .isInstanceOf(BadRequestException.class);
+        // Only a video about a spex is for participants
+        assertThat(service.create(new VideoInput(List.of(uuid(7)), null, null, null, null, null, null, true)).participantsOnly()).isTrue();
+        assertThatThrownBy(() -> service.create(new VideoInput(List.of(), "Jubileum", null, null, null, null, null, true)))
                 .isInstanceOf(BadRequestException.class);
     }
 
