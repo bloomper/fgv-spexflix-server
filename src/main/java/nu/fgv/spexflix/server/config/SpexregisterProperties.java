@@ -23,10 +23,10 @@ import java.time.Duration;
 
 /**
  * Spexregister, asked (role {@code MEDIA} on {@code fgv-spexregister}) which spex a member was active in, for videos
- * shown only to those active in their spex.
+ * shown only to those active in their spex, and for the names of the spexare credited on videos.
  *
  * @param graphqlUrl    Spexregister's GraphQL API, e.g. {@code http://spexregister-api:8080/api/graphql}; empty for
- *                      none, and then such videos are seen by editors only
+ *                      none, and then such videos are seen by editors only and credited spexare are unnamed
  * @param participation how long the answer for a member is kept
  * @author Anders Jacobsson
  * @since 1.0

@@ -16,11 +16,13 @@
 
 package nu.fgv.spexflix.server.video;
 
+import nu.fgv.spexflix.server.spexare.SpexareDirectory.SpexareDto;
 import nu.fgv.spexflix.server.video.CreditService.CreditCountDto;
 import nu.fgv.spexflix.server.video.CreditService.CreditDto;
 import nu.fgv.spexflix.server.video.CreditService.CreditInput;
 import nu.fgv.spexflix.server.video.CreditService.CreditedVideoDto;
 import nu.fgv.spexflix.server.video.VideoDtos.VideoDto;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -53,8 +55,18 @@ public class CreditGraphqlApi {
     }
 
     @QueryMapping
-    public List<CreditedVideoDto> creditVideos(@Argument final String name) {
-        return service.creditVideos(name);
+    public List<CreditedVideoDto> creditVideos(@Argument final @Nullable String name, @Argument final @Nullable UUID spexareId) {
+        return service.creditVideos(name, spexareId);
+    }
+
+    @QueryMapping
+    public @Nullable SpexareDto creditSpexare(@Argument final UUID id) {
+        return service.spexare(id).orElse(null);
+    }
+
+    @QueryMapping
+    public List<SpexareDto> spexareSearch(@Argument final String q) {
+        return service.spexareSearch(q);
     }
 
     @BatchMapping(typeName = "Video", field = "credits")

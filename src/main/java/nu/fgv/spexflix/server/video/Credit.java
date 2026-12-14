@@ -23,8 +23,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
+import java.util.UUID;
+
 /**
- * Someone who takes part in a video, and what they do or play there.
+ * Someone who takes part in a video, and what they do or play there: a spexare in Spexregister, by id, or someone
+ * outside FGV by their name. Exactly one of the two is set; a spexare's name is Spexregister's and never stored.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -35,14 +38,31 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 public class Credit {
 
-    @Column(name = "name", nullable = false)
-    private String name;
+    @Column(name = "spexare_id", length = 36)
+    private @Nullable UUID spexareId;
+
+    @Column(name = "name")
+    private @Nullable String name;
 
     @Column(name = "role")
     private @Nullable String role;
 
+    /**
+     * Someone outside FGV, by name.
+     */
     public Credit(final String name, final @Nullable String role) {
         this.name = name;
         this.role = role;
+    }
+
+    /**
+     * A spexare in Spexregister.
+     */
+    public static Credit spexare(final UUID spexareId, final @Nullable String role) {
+        final Credit credit = new Credit();
+
+        credit.spexareId = spexareId;
+        credit.role = role;
+        return credit;
     }
 }
