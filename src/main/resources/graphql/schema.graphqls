@@ -38,10 +38,14 @@ type Query {
     categories: [Category!]!
     "USER. The years of the published videos, newest first."
     years: [Int!]!
-    "USER. Everyone credited in the listed videos (every video outside the trash for EDITOR), by name, with how many videos each."
+    "USER. Everyone credited in the listed videos (every video outside the trash for EDITOR), spexare by id and others by name, with how many videos each. A spexare Spexregister does not name is left out."
     credits: [Credit!]!
-    "USER. The videos that credit a name, regardless of case, newest first, with what the name does in each."
-    creditVideos(name: String!): [CreditedVideo!]!
+    "USER. The videos that credit a spexare (spexareId), or someone outside FGV by name regardless of case, newest first, with what they do in each. Exactly one of the two is given."
+    creditVideos(name: String, spexareId: ID): [CreditedVideo!]!
+    "USER. A published spexare credited in videos, by the name Spexregister has for them; null when it does not name them."
+    creditSpexare(id: ID!): CreditSpexare
+    "EDITOR. Published spexare in Spexregister whose name or nickname contains every word, for crediting them; empty when Spexregister is unavailable."
+    spexareSearch(q: String!): [CreditSpexare!]!
     "USER. Videos whose titles, spex, descriptions, performances or chapters match."
     search(q: String!): [Video!]!
     "USER. Signed addresses for playing a ready video, valid for its duration plus a margin."
@@ -95,7 +99,7 @@ type Mutation {
     videoPosterFrame(id: ID!, seconds: Float!): Video!
     "ADMIN. Processes the original again."
     videoReprocess(id: ID!): Video!
-    "EDITOR. Replaces who takes part in the video, in the given order; rows without a name are left out."
+    "EDITOR. Replaces who takes part in the video, in the given order: a spexare when spexareId is given, otherwise someone outside FGV by name. Rows with neither are left out."
     creditsSet(videoId: ID!, credits: [CreditInput!]!): Video!
     "EDITOR. Replaces the video's chapters."
     chaptersSet(videoId: ID!, chapters: [ChapterInput!]!): Video!
@@ -567,21 +571,38 @@ input PlaylistInput {
     isPublic: Boolean = false
 }
 
-"Someone who takes part in a video."
+"Someone who takes part in a video: a spexare in Spexregister, or someone outside FGV by name."
 type VideoCredit {
-    name: String!
+    """
+    Spexregister's name for a spexare, nicknames between ” as Spexipedia shows them; as written for someone outside
+    FGV. Null for a spexare Spexregister does not name (unpublished, or Spexregister unavailable), which only EDITOR sees.
+    """
+    name: String
     "What they do or play, e.g. Kleopatra or Regi."
     role: String
+    "The spexare in Spexregister; null for someone outside FGV."
+    spexareId: ID
 }
 
 input CreditInput {
-    name: String!
+    "Someone outside FGV; ignored when spexareId is given."
+    name: String
     role: String
+    "A spexare in Spexregister."
+    spexareId: ID
 }
 
 type Credit {
     name: String!
     videoCount: Int!
+    "The spexare in Spexregister; null for someone outside FGV."
+    spexareId: ID
+}
+
+"A published spexare in Spexregister, by their name as Spexipedia shows it."
+type CreditSpexare {
+    id: ID!
+    name: String!
 }
 
 type CreditedVideo {

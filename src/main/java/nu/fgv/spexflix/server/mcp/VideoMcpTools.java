@@ -133,6 +133,7 @@ public class VideoMcpTools {
             return new McpVideoDetails(toMcp(video, editor), video.description(), video.height(), video.publishedAt(),
                     video.chapters().stream().map(chapter -> new McpChapter(chapter.startSeconds(), chapter.title(), chapter.spexifyTrackTitle())).toList(),
                     creditService.creditsOf(Set.of(videoId)).getOrDefault(videoId, List.of()).stream()
+                            .filter(credit -> credit.name() != null)
                             .map(credit -> new McpCredit(credit.name(), credit.role())).toList(),
                     editor && video.failure() != null ? StoredText.decode(video.failure()).in(messages, Locale.ENGLISH) : null, editor ? video.trashedAt() != null : null);
         });

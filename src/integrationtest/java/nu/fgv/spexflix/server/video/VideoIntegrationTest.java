@@ -34,6 +34,10 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -119,6 +123,37 @@ class VideoIntegrationTest extends AbstractIntegrationTest {
         // Only a video about a spex
         expectError(graphQl(EDITOR).document("mutation($id: ID!) { videoUpdate(id: $id, input: {title: \"Jubileum\", spexIds: []}) { id } }")
                 .variable("id", videoId).execute(), "BAD_REQUEST");
+    }
+
+    @Test
+    void aSpexareIsCreditedByIdAndShownByTheNameSpexregisterHas() throws Exception {
+        final String videoId = readyVideo(folder, true);
+        final String spexareId = "0190a3c4-0000-7000-8000-00000000c0de";
+
+        SPEXIPEDIA.stubFor(post(urlEqualTo(SPEXREGISTER_GRAPHQL))
+                .withRequestBody(containing("MediaSpexare"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"data\": {\"mediaSpexare\": [{\"id\": \"" + spexareId
+                                + "\", \"nickname\": \"Basen\", \"name\": \"Bertil Basson\", \"firstName\": \"Bertil\", \"lastName\": \"Basson\"}]}}")));
+
+        graphQl(EDITOR).document("""
+                        mutation($id: ID!, $s: ID!) {
+                            creditsSet(videoId: $id, credits: [{spexareId: $s, name: "Bertil B", role: "Regi"}, {name: "Gästartist", role: "Sång"}]) { id }
+                        }""")
+                .variable("id", videoId).variable("s", spexareId).execute().errors().verify();
+
+        graphQl(VIEWER).document("query($id: ID!) { video(id: $id) { credits { name role spexareId } } }").variable("id", videoId).execute()
+                .errors().verify()
+                .path("video.credits[0].name").entity(String.class).isEqualTo("Bertil ”Basen” Basson")
+                .path("video.credits[0].spexareId").entity(String.class).isEqualTo(spexareId)
+                .path("video.credits[1].name").entity(String.class).isEqualTo("Gästartist")
+                .path("video.credits[1].spexareId").valueIsNull();
+        graphQl(VIEWER).document("query($s: ID!) { creditVideos(spexareId: $s) { role video { id } } creditSpexare(id: $s) { name } }")
+                .variable("s", spexareId).execute().errors().verify()
+                .path("creditVideos[0].video.id").entity(String.class).isEqualTo(videoId)
+                .path("creditVideos[0].role").entity(String.class).isEqualTo("Regi")
+                .path("creditSpexare.name").entity(String.class).isEqualTo("Bertil ”Basen” Basson");
+        expectError(graphQl(VIEWER).document("{ spexareSearch(q: \"bertil\") { id } }").execute(), "FORBIDDEN");
     }
 
     @Test
