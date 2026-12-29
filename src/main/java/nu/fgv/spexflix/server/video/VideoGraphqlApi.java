@@ -54,10 +54,13 @@ public class VideoGraphqlApi {
     private final SpexService spexService;
     private final FeaturedVideoService featuredVideoService;
     private final CollectionService collectionService;
+    private final BulkPublisher bulkPublisher;
 
     public VideoGraphqlApi(final VideoService service, final PlaybackService playbackService,
                            final ProcessingService processingService, final SpexService spexService,
-                           final FeaturedVideoService featuredVideoService, final CollectionService collectionService) {
+                           final FeaturedVideoService featuredVideoService, final CollectionService collectionService,
+                           final BulkPublisher bulkPublisher) {
+        this.bulkPublisher = bulkPublisher;
         this.collectionService = collectionService;
         this.service = service;
         this.featuredVideoService = featuredVideoService;
@@ -285,7 +288,7 @@ public class VideoGraphqlApi {
 
     @MutationMapping
     public int videosPublish(@Argument final @Nullable List<UUID> ids) {
-        return service.publishAll(ids);
+        return bulkPublisher.videos(ids);
     }
 
     @MutationMapping

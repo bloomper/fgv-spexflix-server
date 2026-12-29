@@ -375,8 +375,8 @@ class VideoIntegrationTest extends AbstractIntegrationTest {
                 .path("videoCreate.id").entity(String.class).get();
 
         expectError(graphQl(VIEWER).document("mutation { videosPublish }").execute(), "FORBIDDEN");
-        // The video waiting for its file is left as it is
-        graphQl(EDITOR).document("mutation($ids: [ID!]) { videosPublish(ids: $ids) }").variable("ids", java.util.List.of(first, waiting))
+        // The video waiting for its file is left as it is, and an unknown id does not stop the others
+        graphQl(EDITOR).document("mutation($ids: [ID!]) { videosPublish(ids: $ids) }").variable("ids", java.util.List.of("00000000-0000-7000-8000-0000000000ff", waiting, first))
                 .execute().path("videosPublish").entity(Integer.class).isEqualTo(1);
         graphQl(EDITOR).document("mutation { videosPublish }").execute().path("videosPublish").entity(Integer.class).isEqualTo(1);
         graphQl(EDITOR).document("mutation { videosPublish }").execute().path("videosPublish").entity(Integer.class).isEqualTo(0);

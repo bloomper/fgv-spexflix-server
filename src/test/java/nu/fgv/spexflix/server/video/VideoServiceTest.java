@@ -58,7 +58,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.LongStream;
 
 import static nu.fgv.spexflix.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -331,7 +330,7 @@ class VideoServiceTest {
     }
 
     @Test
-    void editorsPublishManyReadyVideosAtOnceAsEachOneIsPublished() {
+    void onlyReadyVideosOutsideTheTrashArePublishedInBulkEachAsOnItsOwn() {
         final Video imported = video(3L, "Napoleon", VideoStatus.READY, false);
         final Video trashed = video(4L, "Gamla", VideoStatus.READY, false);
 
@@ -339,25 +338,27 @@ class VideoServiceTest {
         videos.addAll(List.of(imported, trashed));
 
         as(TestCallers.viewer());
-        assertThatThrownBy(() -> service.publishAll(null)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.publishableIds()).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.publishIfPublishable(uuid(3))).isInstanceOf(AccessDeniedException.class);
 
         as(TestCallers.editor());
-        assertThatThrownBy(() -> service.publishAll(List.of(uuid(99)))).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.publishAll(LongStream.rangeClosed(1, VideoService.MAX_BULK + 1)
-                .mapToObj(n -> uuid(n)).toList())).isInstanceOf(BadRequestException.class);
-        // The published one, the one not processed yet and the trashed one are left as they are
-        assertThat(service.publishAll(List.of(uuid(1), uuid(2), uuid(3), uuid(3), uuid(4)))).isEqualTo(1);
-        assertThat(imported.isPublished()).isTrue();
-        assertThat(imported.getPublishedAt()).isEqualTo(NOW);
+        when(videoRepository.findNotTrashed()).thenReturn(List.of(ready, waiting, imported));
+        assertThat(service.publishableIds()).containsExactly(uuid(3));
+
+        // The published one, the one not processed yet, the trashed one and an unknown one are left as they are
+        for (final long id : List.of(1L, 2L, 4L, 99L)) {
+            assertThat(service.publishIfPublishable(uuid(id))).as("video %s", id).isFalse();
+        }
         assertThat(waiting.isPublished()).isFalse();
         assertThat(trashed.isPublished()).isFalse();
-        verify(auditService).record("PUBLISH", "VIDEO", uuid(3), StoredText.of("audit.video.publish", "Napoleon"));
+        verify(auditService, never()).record(any(), any(), any(), any());
 
-        imported.setPublished(false);
-        when(videoRepository.findNotTrashed()).thenReturn(List.of(ready, waiting, imported));
-        assertThat(service.publishAll(null)).isEqualTo(1);
+        assertThat(service.publishIfPublishable(uuid(3))).isTrue();
         assertThat(imported.isPublished()).isTrue();
-        assertThat(service.publishAll(null)).isZero();
+        assertThat(imported.getPublishedAt()).isEqualTo(NOW);
+        verify(auditService).record("PUBLISH", "VIDEO", uuid(3), StoredText.of("audit.video.publish", "Napoleon"));
+        assertThat(service.publishIfPublishable(uuid(3))).isFalse();
+        assertThat(service.publishableIds()).isEmpty();
     }
 
     @Test
