@@ -302,8 +302,23 @@ public class CollectionService {
         }
         collection.setTitle(title);
         collection.setDescription(blankToNull(input.description(), MAX_DESCRIPTION));
-        collection.getVideos().clear();
-        ids.forEach(videoId -> collection.getVideos().add(videos.get(videoId)));
+        setVideos(collection, ids.stream().map(videos::get).toList());
+    }
+
+    /**
+     * Gives a collection its videos in a new order. The old rows are deleted first: Hibernate would otherwise change them
+     * one position at a time, and a video that moves would for a moment be in the collection twice, which the table's
+     * unique key refuses.
+     */
+    private void setVideos(final VideoCollection collection, final List<Video> videos) {
+        if (collection.getVideos().equals(videos)) {
+            return;
+        }
+        if (!collection.getVideos().isEmpty()) {
+            collection.getVideos().clear();
+            repository.flush();
+        }
+        collection.getVideos().addAll(videos);
     }
 
     private VideoCollection find(final UUID id) {
