@@ -142,7 +142,7 @@ Viewers rate videos from 1 to 5 (``videoRate``; 0 removes the rating).
 Viewers also like videos (``videoLike``); ``Video.liked`` is the caller's, ``likeCount`` everyone's, and ``likedVideos`` lists what the caller likes.
 ``topVideos(by)`` ranks the listed videos by everyone: ``RATED`` by a weighted average, ``(2 × mean of all ratings + sum) / (2 + count)``, so that a single 5 does not top the list; ``LIKED`` by likes; ``WATCHED`` by how many have watched to the end, which ``Video.watchCount`` gives.
 Its filter narrows by category, kind, spex and years (``fromYear``, ``toYear``).
-``videos`` takes the same filter, plus ``liked`` and ``unwatched`` for the caller and a ``sort`` (``YEAR_DESC``, the default, ``YEAR_ASC``, ``TITLE``, ``PUBLISHED``, ``RATING`` or ``LIKES``).
+``videos`` takes the same filter, plus ``liked`` and ``unwatched`` for the caller and a ``sort`` (``YEAR_DESC``, the default, ``YEAR_ASC``, ``TITLE``, ``PUBLISHED``, ``RATING``, ``LIKES`` or ``WATCHED``, which counts as the top list does).
 
 Playlists are each viewer's own lists of whole videos and clips (``playlistCreate``, ``playlistAddItem``, ``playlistReorder``, ``playlistRemoveItem``).
 A clip is a chapter: ``playlistAddItem`` with ``startSeconds`` takes the chapter that starts there and keeps its title and its end (the next chapter's start, or the end of the video), since editing chapters replaces them.

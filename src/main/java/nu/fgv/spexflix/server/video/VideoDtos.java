@@ -71,7 +71,11 @@ public final class VideoDtos {
         /**
          * Most liked first.
          */
-        LIKES
+        LIKES,
+        /**
+         * Watched to the end by the most first.
+         */
+        WATCHED
     }
 
     public record VideoDto(UUID id, String title, @Nullable Integer year, VideoKindService.VideoKindDto kind,

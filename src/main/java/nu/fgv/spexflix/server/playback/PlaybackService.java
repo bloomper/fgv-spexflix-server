@@ -450,6 +450,7 @@ public class PlaybackService {
                     Comparator.comparing(VideoDto::publishedAt, Comparator.nullsLast(Comparator.reverseOrder()));
             case RATING -> byScore(videos, ratingScores());
             case LIKES -> byScore(videos, counts(likeRepository.countAll()));
+            case WATCHED -> byScore(videos, counts(progressRepository.countFinished()));
         };
 
         // The list comes newest year first, then by title, which a stable sort keeps for ties

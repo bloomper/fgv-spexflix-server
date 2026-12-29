@@ -258,6 +258,8 @@ enum VideoSort {
     RATING
     "Most liked first."
     LIKES
+    "Watched to the end by the most first, counted as in the WATCHED top list."
+    WATCHED
 }
 
 "What a top list ranks by."

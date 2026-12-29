@@ -292,6 +292,33 @@ class PlaybackServiceTest {
     }
 
     @Test
+    void browsingSortsByHowManyHaveWatchedAsTheTopListDoesWithUnwatchedOnesLast() {
+        final Video napoleon = other(2L, "Napoleon");
+        final Video nobel = other(3L, "Nobel");
+
+        when(videoService.videos(any())).thenReturn(List.of(VideoDtos.toDto(nobel), VideoDtos.toDto(video), VideoDtos.toDto(napoleon)));
+        when(videoRepository.findByUuidIn(any())).thenReturn(List.of(video, napoleon, nobel));
+        when(progressRepository.countFinished()).thenReturn(List.<Object[]>of(new Object[]{1L, 1L}, new Object[]{2L, 3L}));
+
+        assertThat(service.browse(new VideoDtos.VideoFilter(null, null, null, null, null, null, null, null, null, VideoDtos.VideoSort.WATCHED)))
+                .extracting(VideoDtos.VideoDto::title).containsExactly("Napoleon", "Cleopatra", "Nobel");
+        assertThat(service.top(PlaybackService.TopBy.WATCHED, null, 10))
+                .extracting(VideoDtos.VideoDto::title).containsExactly("Napoleon", "Cleopatra");
+    }
+
+    private Video other(final long id, final String title) {
+        final Video other = new Video();
+
+        other.setId(id);
+        other.setUuid(uuid(id));
+        other.setTitle(title);
+        other.setKind(video.getKind());
+        other.setStatus(VideoStatus.READY);
+        other.setPublished(true);
+        return other;
+    }
+
+    @Test
     void markingAVideoWatchedStartsItFromTheBeginningNextTime() {
         final WatchProgress existing = new WatchProgress();
 
