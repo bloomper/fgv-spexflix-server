@@ -62,6 +62,8 @@ type Query {
     trash: [Video!]!
     "EDITOR. Running, waiting and recent processing jobs."
     processingQueue: [ProcessingJob!]!
+    "ADMIN. Everyone who has used Spexflix, most recently seen first."
+    users: [UserSummary!]!
     "ADMIN. Space used by originals and renditions, and left on the volume."
     storage: Storage!
     "EDITOR. The audit log, newest first: the caller's own changes, or everyone's for ADMIN, narrowed by the filter."
@@ -163,6 +165,15 @@ type Me {
     roles: [String!]!
     "Whether the caller also has access to Spexify, for showing links there."
     spexifyUser: Boolean!
+}
+
+type UserSummary {
+    "Their subject in Keycloak, as the audit log names them."
+    id: ID!
+    username: String!
+    displayName: String
+    "To within ten minutes."
+    lastSeenAt: Instant!
 }
 
 type Settings {

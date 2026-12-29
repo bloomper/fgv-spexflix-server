@@ -64,6 +64,20 @@ class AdminIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void adminsSeeWhoHasUsedSpexflixMostRecentlySeenFirst() {
+        graphQl(VIEWER).document("{ me { username } }").execute().errors().verify();
+        jdbcClient.sql("UPDATE app_user SET last_seen_at = '2026-01-02 03:04:05'").update();
+        graphQl(EDITOR).document("{ me { username } }").execute().errors().verify();
+
+        graphQl(ADMIN).document("{ users { id username displayName lastSeenAt } }").execute()
+                .path("users[*].username").entityList(String.class).containsExactly(EDITOR, VIEWER)
+                .path("users[1].displayName").entity(String.class).isEqualTo("Lisa Test")
+                .path("users[1].lastSeenAt").hasValue();
+        expectError(graphQl(EDITOR).document("{ users { id } }").execute(), "FORBIDDEN");
+        expectError(graphQl(VIEWER).document("{ users { id } }").execute(), "FORBIDDEN");
+    }
+
+    @Test
     void anAdminPicksTheFeaturedVideoAndTurnsCastingOff() throws Exception {
         final String first = readyVideo(folder, true);
         final String second = readyVideo(folder, true);
