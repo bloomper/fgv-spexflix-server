@@ -18,12 +18,17 @@ package nu.fgv.spexflix.server.video;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.audit.AuditService;
 import nu.fgv.spexflix.server.user.CallerService;
+import nu.fgv.spexflix.server.util.StoredText;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +36,9 @@ import java.util.UUID;
 import static nu.fgv.spexflix.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +51,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class CollectionRestructuringTest {
 
+    private static final Instant NOW = Instant.parse("2026-11-01T10:00:00Z");
     @Mock
     private VideoCollectionRepository repository;
     @Mock
@@ -55,7 +63,7 @@ class CollectionRestructuringTest {
 
     @BeforeEach
     void setUp() {
-        restructuring = new CollectionRestructuring(repository, callerService, auditService);
+        restructuring = new CollectionRestructuring(repository, callerService, auditService, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(callerService.current()).thenReturn(TestCallers.editor());
     }
 
@@ -80,7 +88,7 @@ class CollectionRestructuringTest {
     }
 
     @Test
-    void mergeAppendsTheOtherVideosInOrderWithoutRepeatingOneAndRemovesTheOtherCollections() {
+    void mergeAppendsTheOtherVideosInOrderWithoutRepeatingOneAndTrashesTheOtherCollections() {
         final Video one = video(1);
         final Video two = video(2);
         final Video three = video(3);
@@ -98,7 +106,52 @@ class CollectionRestructuringTest {
         assertThat(target.getVideos()).containsExactly(one, two, three, four);
         assertThat(target.getDescription()).isEqualTo("Andra akten");
         assertThat(target.getTitle()).isEqualTo("Akt 1");
-        verify(repository).deleteAll(List.of(act2, act3));
+        // In the trash with the videos they had, so that they can be restored
+        assertThat(List.of(act2, act3)).extracting(VideoCollection::getTrashedAt).containsOnly(NOW);
+        assertThat(act2.getVideos()).containsExactly(two, three);
+        assertThat(target.isTrashed()).isFalse();
+        verify(repository, never()).delete(any());
+        verify(auditService).record("UPDATE", "COLLECTION", target.getUuid(),
+                StoredText.of("audit.collection.mergeToTrash", "Akt 1", "Akt 2 (2), Akt 3 (1)", "2"));
+    }
+
+    @Test
+    void mergeSkipsThePlaceOfAVideoDeletedForGood() {
+        final Video one = video(1);
+        final VideoCollection target = collection(10, "Akt 1");
+        final VideoCollection source = collection(11, "Akt 2", one);
+
+        source.getVideos().addFirst(null);
+
+        assertThat(restructuring.merge(target.getUuid(), List.of(source.getUuid())).added()).isEqualTo(1);
+        assertThat(target.getVideos()).containsExactly(one);
+    }
+
+    @Test
+    void aCollectionInTheTrashIsNeitherMergedNorSplit() {
+        final Video one = video(1);
+        final VideoCollection target = collection(10, "Akt 1", one, video(2));
+        final VideoCollection trashed = collection(11, "Akt 2", video(3), video(4));
+
+        trashed.setTrashedAt(NOW);
+
+        assertThatThrownBy(() -> restructuring.merge(target.getUuid(), List.of(trashed.getUuid())))
+                .hasMessageContaining("error.collection.trashed");
+        assertThatThrownBy(() -> restructuring.merge(trashed.getUuid(), List.of(target.getUuid())))
+                .hasMessageContaining("error.collection.trashed");
+        assertThatThrownBy(() -> restructuring.split(trashed.getUuid(), List.of(uuid(3)), "N"))
+                .hasMessageContaining("error.collection.trashed");
+        assertThat(target.getVideos()).hasSize(2);
+    }
+
+    @Test
+    void viewersNeitherMergeNorSplit() {
+        final VideoCollection target = collection(10, "Akt 1", video(1), video(2));
+
+        when(callerService.current()).thenReturn(TestCallers.viewer());
+
+        assertThatThrownBy(() -> restructuring.merge(target.getUuid(), List.of(uuid(11)))).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> restructuring.split(target.getUuid(), List.of(uuid(1)), "N")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

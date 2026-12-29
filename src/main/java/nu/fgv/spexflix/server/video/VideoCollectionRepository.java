@@ -32,8 +32,13 @@ public interface VideoCollectionRepository extends JpaRepository<VideoCollection
 
     Optional<VideoCollection> findByUuid(UUID uuid);
 
-    List<VideoCollection> findAllByOrderByTitleAsc();
+    List<VideoCollection> findByTrashedAtIsNullOrderByTitleAsc();
 
-    @Query("SELECT DISTINCT c FROM VideoCollection c JOIN c.videos v WHERE v.uuid IN :videoIds ORDER BY c.title ASC")
+    List<VideoCollection> findByTrashedAtIsNotNullOrderByTrashedAtDesc();
+
+    /**
+     * The collections outside the trash that hold any of the videos.
+     */
+    @Query("SELECT DISTINCT c FROM VideoCollection c JOIN c.videos v WHERE c.trashedAt IS NULL AND v.uuid IN :videoIds ORDER BY c.title ASC")
     List<VideoCollection> findContaining(@Param("videoIds") Collection<UUID> videoIds);
 }

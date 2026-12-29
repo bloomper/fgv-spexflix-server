@@ -90,6 +90,20 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anImportLeavesACollectionInTheTrashAlone() {
+        final Map<String, Object> collection = Map.of("sourceKey", "test:collection", "title", "Cleopatra 2024", "videoSourceKeys", List.of());
+        final Map<String, Object> renamed = Map.of("sourceKey", "test:collection", "title", "Cleopatra", "videoSourceKeys", List.of());
+        final String id = batch(Map.of("collections", List.of(collection)), false)
+                .path("importBatch.items[0].id").entity(String.class).get();
+
+        graphQl(EDITOR).document("mutation($id: ID!) { collectionTrash(id: $id) { id } }").variable("id", id).execute().errors().verify();
+        batch(Map.of("collections", List.of(renamed)), false)
+                .path("importBatch.items[0].outcome").entity(String.class).isEqualTo("KEPT");
+        graphQl(EDITOR).document("{ trashedCollections { title } }").execute()
+                .path("trashedCollections[0].title").entity(String.class).isEqualTo("Cleopatra 2024");
+    }
+
+    @Test
     void aRecordsMessageIsInTheLanguageAskedFor() {
         graphQlWithToken(serviceToken(MIGRATION)).document("""
                         mutation($input: ImportBatchInput!) { importBatch(input: $input, dryRun: true) {

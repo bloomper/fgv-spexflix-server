@@ -131,7 +131,8 @@ Only the latest time is kept per video, not every viewing.
 
 Collections (``collections``, ``collection``) hold videos in an order of their own; a video can be in several.
 Listeners see a collection's listed videos only, and only collections with one.
-Editors create and change collections (``collectionCreate``, ``collectionUpdate``); only admins delete them, and their videos stay.
+Editors create and change collections (``collectionCreate``, ``collectionUpdate``), merge others into one (``collectionsMerge``) and split one in two (``collectionSplit``); the videos themselves are never changed.
+A collection that was merged into another, or that an editor removes (``collectionTrash``), goes to the trash (``trashedCollections``) with the videos it had and is shown nowhere else; ``collectionRestore`` brings it back, and only admins delete it for good (``collectionDelete``, ``trashEmpty``).
 ``Video.credits`` lists who takes part, in order: a name and, optionally, what they do or play; editors replace them with ``creditsSet``, which leaves out rows without a name.
 ``credits`` lists everyone credited, by name with their number of videos, and ``creditVideos(name)`` their videos with their roles; names are matched regardless of case.
 ``Video.next`` is what plays after a video: the next listed video in its first collection, by title, that has one after it, else the next listed video of the same main spex, revivals counting as their original, by kind and performance date.

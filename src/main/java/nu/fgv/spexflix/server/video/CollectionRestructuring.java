@@ -24,15 +24,17 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
  * Merging collections into one and splitting one into two, for videos an import grouped wrongly: the parts of one
  * show that arrived as several collections, or two shows in one. The videos themselves are never changed or deleted;
- * a collection is only a list of them. Collections have no trash, so the ones a merge empties are removed, and the
- * change log says which videos they held.
+ * a collection is only a list of them. The collections merged into another go to the trash with their videos, where they
+ * can be restored.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -48,26 +50,28 @@ public class CollectionRestructuring {
     /**
      * @param collectionId the collection the others were merged into
      * @param added        how many videos it gained (a video it already held is not added twice)
-     * @param removed      how many collections were removed
+     * @param trashed      how many collections were put in the trash
      */
-    public record MergeResult(UUID collectionId, int added, int removed) {
+    public record MergeResult(UUID collectionId, int added, int trashed) {
     }
 
     private final VideoCollectionRepository repository;
     private final CallerService callerService;
     private final AuditService auditService;
+    private final Clock clock;
 
     public CollectionRestructuring(final VideoCollectionRepository repository, final CallerService callerService,
-                                   final AuditService auditService) {
+                                   final AuditService auditService, final Clock clock) {
         this.repository = repository;
         this.callerService = callerService;
         this.auditService = auditService;
+        this.clock = clock;
     }
 
     /**
      * EDITOR. Appends the videos of the other collections to the target's, in their order and without repeating a
-     * video it already holds, and removes the other collections. The target keeps its title, and its description
-     * unless it has none.
+     * video it already holds, and puts the other collections in the trash. The target keeps its title, and its
+     * description unless it has none.
      */
     @Transactional
     public MergeResult merge(final UUID targetId, final List<UUID> sourceIds) {
@@ -82,12 +86,12 @@ public class CollectionRestructuring {
             throw new BadRequestException("error.collection.mergeTooMany", MAX_SOURCES);
         }
 
-        final VideoCollection target = find(targetId);
-        final List<VideoCollection> sources = others.stream().map(this::find).toList();
+        final VideoCollection target = editable(targetId);
+        final List<VideoCollection> sources = others.stream().map(this::editable).toList();
         int added = 0;
 
         for (final VideoCollection source : sources) {
-            for (final Video video : source.getVideos()) {
+            for (final Video video : videosOf(source)) {
                 if (!target.getVideos().contains(video)) {
                     target.getVideos().add(video);
                     added++;
@@ -96,12 +100,11 @@ public class CollectionRestructuring {
             if ((target.getDescription() == null || target.getDescription().isBlank()) && source.getDescription() != null) {
                 target.setDescription(source.getDescription());
             }
+            source.setTrashedAt(clock.instant());
         }
-        // What the removed collections were, for the change log: nothing else records it
-        auditService.record("UPDATE", "COLLECTION", target.getUuid(), StoredText.of("audit.collection.merge", target.getTitle(),
-                sources.stream().map(source -> source.getTitle() + " (" + source.getVideos().size() + ")").collect(Collectors.joining(", ")),
+        auditService.record("UPDATE", "COLLECTION", target.getUuid(), StoredText.of("audit.collection.mergeToTrash", target.getTitle(),
+                sources.stream().map(source -> source.getTitle() + " (" + videosOf(source).size() + ")").collect(Collectors.joining(", ")),
                 String.valueOf(added)));
-        repository.deleteAll(sources);
         return new MergeResult(target.getUuid(), added, sources.size());
     }
 
@@ -116,9 +119,9 @@ public class CollectionRestructuring {
             throw new BadRequestException("error.collection.invalid");
         }
 
-        final VideoCollection source = find(id);
+        final VideoCollection source = editable(id);
         final List<UUID> wanted = videoIds.stream().distinct().toList();
-        final List<UUID> held = source.getVideos().stream().map(Video::getUuid).toList();
+        final List<UUID> held = videosOf(source).stream().map(Video::getUuid).toList();
 
         if (wanted.isEmpty() || !held.containsAll(wanted)) {
             throw new BadRequestException("error.collection.splitVideos");
@@ -128,7 +131,7 @@ public class CollectionRestructuring {
         }
 
         final VideoCollection created = new VideoCollection();
-        final List<Video> moving = source.getVideos().stream().filter(video -> wanted.contains(video.getUuid())).toList();
+        final List<Video> moving = videosOf(source).stream().filter(video -> wanted.contains(video.getUuid())).toList();
 
         created.setTitle(title.strip().length() > MAX_TITLE ? title.strip().substring(0, MAX_TITLE) : title.strip());
         created.getVideos().addAll(moving);
@@ -139,7 +142,19 @@ public class CollectionRestructuring {
         return created.getUuid();
     }
 
-    private VideoCollection find(final UUID id) {
-        return repository.findByUuid(id).orElseThrow(() -> new ResourceNotFoundException("error.collection.notFound", id));
+    /**
+     * The collection's videos; one deleted for good leaves its place in the list empty.
+     */
+    private static List<Video> videosOf(final VideoCollection collection) {
+        return collection.getVideos().stream().filter(Objects::nonNull).toList();
+    }
+
+    private VideoCollection editable(final UUID id) {
+        final VideoCollection collection = repository.findByUuid(id).orElseThrow(() -> new ResourceNotFoundException("error.collection.notFound", id));
+
+        if (collection.isTrashed()) {
+            throw new BadRequestException("error.collection.trashed");
+        }
+        return collection;
     }
 }

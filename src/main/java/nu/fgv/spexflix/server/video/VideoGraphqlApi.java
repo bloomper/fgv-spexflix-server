@@ -53,10 +53,12 @@ public class VideoGraphqlApi {
     private final ProcessingService processingService;
     private final SpexService spexService;
     private final FeaturedVideoService featuredVideoService;
+    private final CollectionService collectionService;
 
     public VideoGraphqlApi(final VideoService service, final PlaybackService playbackService,
                            final ProcessingService processingService, final SpexService spexService,
-                           final FeaturedVideoService featuredVideoService) {
+                           final FeaturedVideoService featuredVideoService, final CollectionService collectionService) {
+        this.collectionService = collectionService;
         this.service = service;
         this.featuredVideoService = featuredVideoService;
         this.playbackService = playbackService;
@@ -304,6 +306,7 @@ public class VideoGraphqlApi {
 
     @MutationMapping
     public @Nullable Void trashEmpty() {
+        collectionService.emptyTrash();
         service.emptyTrash();
         return null;
     }

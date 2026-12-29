@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -46,7 +47,8 @@ import java.util.stream.Collectors;
  * Collections of videos, and what plays after a video.
  *
  * <p>Listeners see a collection when at least one of its videos is listed, and only its listed videos. EDITOR creates
- * and changes collections; removing one is a permanent delete and therefore ADMIN's. The videos stay.</p>
+ * and changes collections, moves them to the trash and restores them; a collection in the trash is shown nowhere else.
+ * Only ADMIN deletes one there for good. The videos stay.</p>
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -70,11 +72,14 @@ public class CollectionService {
     private final VideoRepository videoRepository;
     private final CallerService callerService;
     private final AuditService auditService;
+    private final Clock clock;
 
     private final VideoAudience audience;
 
     public CollectionService(final VideoCollectionRepository repository, final VideoRepository videoRepository,
-                             final CallerService callerService, final AuditService auditService, final VideoAudience audience) {
+                             final CallerService callerService, final AuditService auditService, final VideoAudience audience,
+                             final Clock clock) {
+        this.clock = clock;
         this.audience = audience;
         this.repository = repository;
         this.videoRepository = videoRepository;
@@ -82,8 +87,11 @@ public class CollectionService {
         this.auditService = auditService;
     }
 
-    private boolean visible(final Video video, final Caller caller) {
-        return caller.isEditor() ? !video.isTrashed() : audience.sees(video, caller);
+    /**
+     * A video deleted for good leaves its place in the list empty.
+     */
+    private boolean visible(final @Nullable Video video, final Caller caller) {
+        return video != null && (caller.isEditor() ? !video.isTrashed() : audience.sees(video, caller));
     }
 
     private static @Nullable String blankToNull(final @Nullable String value, final int max) {
@@ -99,18 +107,18 @@ public class CollectionService {
     private CollectionDto toDto(final VideoCollection collection, final Caller caller) {
         return new CollectionDto(collection.getUuid(), collection.getTitle(), collection.getDescription(),
                 collection.getVideos().stream().filter(video -> visible(video, caller)).map(VideoDtos::toDto).toList(),
-                collection.getCreatedAt(), collection.getLastModifiedAt());
+                collection.getTrashedAt(), collection.getCreatedAt(), collection.getLastModifiedAt());
     }
 
     /**
-     * Listeners get the collections with a listed video; EDITOR gets every collection.
+     * Listeners get the collections with a listed video; EDITOR gets every collection outside the trash.
      */
     @Transactional(readOnly = true)
     public List<CollectionDto> collections() {
         final Caller caller = callerService.current();
 
         caller.requireUser();
-        return repository.findAllByOrderByTitleAsc().stream()
+        return repository.findByTrashedAtIsNullOrderByTitleAsc().stream()
                 .map(collection -> toDto(collection, caller))
                 .filter(collection -> caller.isEditor() || !collection.videos().isEmpty())
                 .toList();
@@ -122,6 +130,7 @@ public class CollectionService {
 
         caller.requireUser();
         return repository.findByUuid(id)
+                .filter(collection -> !collection.isTrashed())
                 .map(collection -> toDto(collection, caller))
                 .filter(collection -> caller.isEditor() || !collection.videos().isEmpty())
                 .orElse(null);
@@ -166,7 +175,7 @@ public class CollectionService {
         }
         for (final VideoCollection collection : repository.findContaining(List.of(videoId))) {
             final List<Video> videos = collection.getVideos().stream()
-                    .filter(video -> audience.sees(video, caller) || video.getId().equals(current.getId()))
+                    .filter(video -> video != null && (audience.sees(video, caller) || video.getId().equals(current.getId())))
                     .toList();
             final int index = videos.indexOf(current);
 
@@ -212,17 +221,67 @@ public class CollectionService {
 
         final VideoCollection collection = find(id);
 
+        if (collection.isTrashed()) {
+            throw new BadRequestException("error.collection.trashed");
+        }
         apply(collection, input);
         auditService.record("UPDATE", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.update", collection.getTitle()));
         return toDto(collection, caller);
     }
 
+    /**
+     * EDITOR. The collections in the trash, the latest first.
+     */
+    @Transactional(readOnly = true)
+    public List<CollectionDto> trashed() {
+        final Caller caller = callerService.current();
+
+        caller.requireEditor();
+        return repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc().stream().map(collection -> toDto(collection, caller)).toList();
+    }
+
+    /**
+     * EDITOR. Moves a collection to the trash, or restores it with the videos it had.
+     */
+    @Transactional
+    public CollectionDto trash(final UUID id, final boolean trashed) {
+        final Caller caller = callerService.current();
+
+        caller.requireEditor();
+
+        final VideoCollection collection = find(id);
+
+        collection.setTrashedAt(trashed ? clock.instant() : null);
+        auditService.record(trashed ? "TRASH" : "RESTORE", "COLLECTION", collection.getUuid(),
+                StoredText.of(trashed ? "audit.collection.trash" : "audit.collection.restore", collection.getTitle()));
+        return toDto(collection, caller);
+    }
+
+    /**
+     * ADMIN. Only a collection in the trash.
+     */
     @Transactional
     public void delete(final UUID id) {
         callerService.current().requireAdmin();
 
         final VideoCollection collection = find(id);
 
+        if (!collection.isTrashed()) {
+            throw new BadRequestException("error.collection.notTrashed");
+        }
+        delete(collection);
+    }
+
+    /**
+     * ADMIN. Deletes every collection in the trash.
+     */
+    @Transactional
+    public void emptyTrash() {
+        callerService.current().requireAdmin();
+        repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc().forEach(this::delete);
+    }
+
+    private void delete(final VideoCollection collection) {
         repository.delete(collection);
         auditService.record("DELETE", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.delete", collection.getTitle()));
     }
@@ -276,7 +335,7 @@ public class CollectionService {
     }
 
     public record CollectionDto(UUID id, String title, @Nullable String description, List<VideoDto> videos,
-                                Instant createdAt, @Nullable Instant lastModifiedAt) {
+                                @Nullable Instant trashedAt, Instant createdAt, @Nullable Instant lastModifiedAt) {
     }
 
     public record CollectionRefDto(UUID id, String title) {
