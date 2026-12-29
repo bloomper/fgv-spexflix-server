@@ -90,6 +90,11 @@ public class VideoGraphqlApi {
     }
 
     @QueryMapping
+    public List<VideoDto> thisDayVideos() {
+        return service.thisDay();
+    }
+
+    @QueryMapping
     public @Nullable VideoDto featuredVideo() {
         return featuredVideoService.featured();
     }

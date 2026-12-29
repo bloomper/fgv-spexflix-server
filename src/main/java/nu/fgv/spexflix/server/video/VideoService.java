@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -179,6 +180,26 @@ public class VideoService {
         return audience.listed(caller).stream()
                 .sorted(Comparator.comparing(Video::getPublishedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(Math.clamp(limit, 1, 50))
+                .map(VideoDtos::toDto)
+                .toList();
+    }
+
+    /**
+     * USER. The caller's listed videos about a spex whose premiere was on today's date in an earlier year, oldest first;
+     * empty when Spexipedia is unavailable.
+     */
+    @Transactional(readOnly = true)
+    public List<VideoDto> thisDay() {
+        final Caller caller = callerService.current();
+
+        caller.requireUser();
+
+        final Set<UUID> spex = spexService.premieredToday();
+
+        return spex.isEmpty() ? List.of()
+                : audience.listed(caller).stream()
+                .filter(video -> video.isAboutAny(spex))
+                .sorted(Comparator.comparing(Video::getYear, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Video::getTitle))
                 .map(VideoDtos::toDto)
                 .toList();
     }

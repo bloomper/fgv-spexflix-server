@@ -31,7 +31,10 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -60,6 +63,8 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
     private CacheManager cacheManager;
     @Autowired
     private SpexipediaSync sync;
+    @Autowired
+    private Clock clock;
 
     @Test
     void spexipediaReadsThePublishedVideosOfSpex() throws Exception {
@@ -69,6 +74,38 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
         graphQlWithToken(serviceToken(SPEXIPEDIA_SERVICE)).document(VIDEOS).variable("spex", List.of(SPEX_ID)).execute()
                 .path("spexipediaVideos[*].id").entityList(String.class).containsExactly(published)
                 .path("spexipediaVideos[0].spexId").entity(String.class).isEqualTo(SPEX_ID);
+    }
+
+    @Test
+    void thisDayHasTheVideosOfSpexThatPremieredOnTodaysDate() throws Exception {
+        final String published = readyVideo(folder, true);
+
+        readyVideo(folder, false);
+        SPEXIPEDIA.stubFor(post(urlEqualTo("/api/graphql"))
+                .withRequestBody(containing("AllSpex"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {"data": {"spexAll": [{"id": "00000000-0000-7000-8000-000000000001", "year": "2024", "title": "Cleopatra",
+                            "revival": false, "retired": false, "parent": null, "poster": null, "category": null,
+                            "page": {"premiere": "%s"}}]}}""".formatted(LocalDate.now(clock).minusYears(2)))));
+
+        graphQl(VIEWER).document("{ thisDayVideos { id } }").execute()
+                .path("thisDayVideos[*].id").entityList(String.class).containsExactly(published);
+
+        // For participants only: gone for a member who was not active in the spex
+        graphQl(EDITOR).document("mutation($id: ID!, $spex: [ID!]!) { videoUpdate(id: $id, input: {spexIds: $spex, participantsOnly: true}) { id } }")
+                .variables(Map.of("id", published, "spex", List.of(SPEX_ID))).execute().errors().verify();
+        graphQl(VIEWER).document("{ thisDayVideos { id } }").execute().path("thisDayVideos").entityList(Object.class).hasSize(0);
+        graphQl(EDITOR).document("{ thisDayVideos { id } }").execute()
+                .path("thisDayVideos[*].id").entityList(String.class).containsExactly(published);
+        expectError(graphQl(NO_ACCESS).document("{ thisDayVideos { id } }").execute(), "FORBIDDEN");
+    }
+
+    @Test
+    void thisDayIsEmptyWhileSpexipediaIsDown() throws Exception {
+        readyVideo(folder, true);
+        spexipediaDown();
+
+        graphQl(VIEWER).document("{ thisDayVideos { id } }").execute().path("thisDayVideos").entityList(Object.class).hasSize(0);
     }
 
     @Test

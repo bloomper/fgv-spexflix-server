@@ -56,6 +56,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 
@@ -184,6 +185,37 @@ class VideoServiceTest {
         when(videoRepository.findNotTrashed()).thenReturn(videos);
         assertThat(service.videos(new VideoFilter(null, null, null, null, true))).hasSize(2);
         assertThat(service.visible(uuid(2)).getTitle()).isEqualTo("Väntar");
+    }
+
+    @Test
+    void thisDayListsTheCallersVideosOfSpexThatPremieredOnTheDateOldestFirst() {
+        final Video older = video(3L, "Nobel", VideoStatus.READY, true);
+        final Video rehearsal = video(4L, "Genrepet", VideoStatus.READY, true);
+        final Video other = video(5L, "Napoleon", VideoStatus.READY, true);
+
+        older.setYear(1975);
+        rehearsal.setParticipantsOnly(true);
+        spex(ready, uuid(7), null, null, null);
+        spex(older, uuid(8), null, null, null);
+        spex(rehearsal, uuid(7), null, null, null);
+        spex(other, uuid(9), null, null, null);
+        when(videoRepository.findListed()).thenReturn(List.of(ready, other, older));
+        lenient().when(videoRepository.findListedForParticipants()).thenReturn(List.of(rehearsal));
+        when(spexService.premieredToday()).thenReturn(Set.of(uuid(7), uuid(8)));
+
+        as(TestCallers.viewer());
+        when(participationService.spexOf(TestCallers.viewer().subject())).thenReturn(Set.of());
+        assertThat(service.thisDay()).extracting(VideoDto::title).containsExactly("Nobel", "Cleopatra");
+
+        // A video for participants is there for those active in its spex
+        when(participationService.spexOf(TestCallers.viewer().subject())).thenReturn(Set.of(uuid(7)));
+        assertThat(service.thisDay()).extracting(VideoDto::title).containsExactly("Nobel", "Cleopatra", "Genrepet");
+
+        when(spexService.premieredToday()).thenReturn(Set.of());
+        assertThat(service.thisDay()).isEmpty();
+
+        as(TestCallers.noAccess());
+        assertThatThrownBy(() -> service.thisDay()).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

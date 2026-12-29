@@ -67,14 +67,15 @@ class SpexipediaClientTest {
                 {"data": {"spexAll": [
                     {"id": "00000000-0000-7000-8000-000000000001", "year": "1975", "title": "Nobel", "revival": false, "retired": false,
                      "parent": null, "category": {"id": "00000000-0000-7000-8000-000000000003", "name": "Chalmersspexet"},
-                     "poster": {"pageJpegUrl": "https://spexipedia.test/media/images/x/page.jpg", "svgUrl": "https://spexipedia.test/media/images/x/image.svg"}},
+                     "poster": {"pageJpegUrl": "https://spexipedia.test/media/images/x/page.jpg", "svgUrl": "https://spexipedia.test/media/images/x/image.svg"},
+                     "page": {"premiere": "1975-02-14"}},
                     {"id": "00000000-0000-7000-8000-000000000002", "year": "okänt", "title": "Nobel", "revival": true, "retired": true,
-                     "parent": {"id": "00000000-0000-7000-8000-000000000001"}, "category": null, "poster": null}]}}""");
+                     "parent": {"id": "00000000-0000-7000-8000-000000000001"}, "category": null, "poster": null, "page": null}]}}""");
 
         assertThat(client.allSpex()).containsExactly(
                 new SpexDto(uuid(1), "Nobel", 1975, false, null, uuid(3), "Chalmersspexet", false, "https://spexipedia.test/media/images/x/page.jpg",
-                        "https://spexipedia.test/media/images/x/image.svg"),
-                new SpexDto(uuid(2), "Nobel", null, true, uuid(1), null, null, true, null, null));
+                        "https://spexipedia.test/media/images/x/image.svg", "1975-02-14"),
+                new SpexDto(uuid(2), "Nobel", null, true, uuid(1), null, null, true, null, null, null));
     }
 
     @Test

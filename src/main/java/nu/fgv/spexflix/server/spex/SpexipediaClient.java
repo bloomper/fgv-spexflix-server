@@ -39,8 +39,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Spexipedia's GraphQL API: its public base data (spex with category and poster) and, with {@code SYNC},
- * its change feed. Posters are fetched from Spexipedia's public image addresses, an SVG one as it is.
+ * Spexipedia's GraphQL API: its public base data (spex with category, poster and premiere) and, with
+ * {@code SYNC}, its change feed. Posters are fetched from Spexipedia's public image addresses, an SVG one as it is.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -49,7 +49,7 @@ import java.util.function.Supplier;
 public class SpexipediaClient {
 
     static final int PAGE_SIZE = 500;
-    private static final String SPEX_FIELDS = "id year title revival retired parent { id } category { id name } poster { pageJpegUrl svgUrl }";
+    private static final String SPEX_FIELDS = "id year title revival retired parent { id } category { id name } poster { pageJpegUrl svgUrl } page { premiere }";
     private static final String ALL_SPEX = """
             query AllSpex {
                 spexAll(includeRetired: true) { %s }
@@ -183,9 +183,12 @@ public class SpexipediaClient {
     record PosterNode(@Nullable String pageJpegUrl, @Nullable String svgUrl) {
     }
 
+    record PageNode(@Nullable String premiere) {
+    }
+
     record SpexNode(String id, @Nullable String year, @Nullable String title, @Nullable Boolean revival,
                     @Nullable Boolean retired, @Nullable IdRef parent, @Nullable CategoryNode category,
-                    @Nullable PosterNode poster) {
+                    @Nullable PosterNode poster, @Nullable PageNode page) {
 
         SpexDto toDto() {
             return new SpexDto(UUID.fromString(id), title, SpexDto.year(year), Boolean.TRUE.equals(revival),
@@ -193,7 +196,7 @@ public class SpexipediaClient {
                     category == null ? null : UUID.fromString(category.id()),
                     category == null ? null : category.name(),
                     Boolean.TRUE.equals(retired), poster == null ? null : poster.pageJpegUrl(),
-                    poster == null ? null : poster.svgUrl());
+                    poster == null ? null : poster.svgUrl(), page == null ? null : page.premiere());
         }
     }
 

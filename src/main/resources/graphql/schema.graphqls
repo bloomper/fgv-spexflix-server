@@ -14,6 +14,8 @@ type Query {
     video(id: ID!): Video
     "USER. The most recently published videos."
     recentVideos(limit: Int = 12): [Video!]!
+    "USER. Listed videos about a spex whose premiere was on today's date in an earlier year, oldest first; empty when Spexipedia is unavailable."
+    thisDayVideos: [Video!]!
     "USER. Videos the caller has started but not finished, most recent first."
     continueWatching(limit: Int = 12): [Video!]!
     "USER. The caller's watch list."

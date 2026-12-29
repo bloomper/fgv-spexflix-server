@@ -134,6 +134,7 @@ Editors create and change collections (``collectionCreate``, ``collectionUpdate`
 ``Video.next`` is what plays after a video: the next listed video in its first collection, by title, that has one after it, else the next listed video of the same main spex, revivals counting as their original, by kind and performance date.
 
 ``featuredVideo`` is the video at the top of the start page: the one an admin picked (``Settings.featuredVideoId``) while it is listed, else the newest listed video of the default kind, by year and then by when it was published, else the most recently published one.
+``thisDayVideos`` are the listed videos about a spex whose premiere (on its published page in Spexipedia) was on today's date in an earlier year, oldest first; there are none while Spexipedia is unavailable.
 
 Viewers rate videos from 1 to 5 (``videoRate``; 0 removes the rating).
 ``Video.myRating`` is the caller's own, ``averageRating`` and ``ratingCount`` everyone's, and ``highestRated`` lists what the caller rated highest.
