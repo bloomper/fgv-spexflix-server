@@ -100,7 +100,7 @@ public class AuditService {
 
         entry.setAt(clock.instant());
         entry.setActorSubject(caller == null ? "system" : caller.subject());
-        entry.setActorName(caller == null ? "Spexify" : caller.displayName());
+        entry.setActorName(caller == null ? "Spexflix" : caller.displayName());
         entry.setAction(action);
         entry.setEntityType(entityType);
         entry.setEntityId(entityId == null ? null : entityId.toString());
