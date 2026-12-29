@@ -103,7 +103,7 @@ public class VideoMcpTools {
             @McpToolParam(required = false, description = "Only videos of this category, e.g. Chalmersspexet (list_spex gives the ids)") final @Nullable UUID categoryId,
             @McpToolParam(required = false, description = "Only videos of this kind, e.g. a whole show or a number (the videos give the ids)") final @Nullable UUID kindId,
             @McpToolParam(required = false, description = "Editors: also unpublished, processing and failed videos") final @Nullable Boolean includeUnpublished,
-            @McpToolParam(required = false, description = "YEAR_DESC (default), YEAR_ASC, TITLE, PUBLISHED (most recently published first), RATING or LIKES") final @Nullable VideoSort sort) {
+            @McpToolParam(required = false, description = "YEAR_DESC (default), YEAR_ASC, TITLE, PUBLISHED (most recently published first), RATING, LIKES or WATCHED (watched to the end by the most first)") final @Nullable VideoSort sort) {
         return support.call(() -> new McpToolSupport.ListResult<>(toMcp(playbackService.browse(new VideoFilter(categoryId, year, spexId, kindId,
                 includeUnpublished, fromYear, toYear, null, null, sort == null ? VideoSort.YEAR_DESC : sort)))));
     }

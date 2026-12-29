@@ -41,6 +41,12 @@ public interface WatchProgressRepository extends JpaRepository<WatchProgress, Lo
     List<WatchProgress> findByUserIdAndFinishedTrue(Long userId);
 
     /**
+     * What a user has watched, some of it or to the end, most recent first. A video opened but never played is left out.
+     */
+    @Query("SELECT p FROM WatchProgress p WHERE p.userId = :userId AND (p.finished = TRUE OR p.positionSeconds > 0) ORDER BY p.updatedAt DESC")
+    List<WatchProgress> findWatched(@Param("userId") Long userId);
+
+    /**
      * How many have watched each video to the end, as rows of video id and count.
      */
     @Query("SELECT p.videoId, COUNT(p) FROM WatchProgress p WHERE p.finished = TRUE GROUP BY p.videoId")

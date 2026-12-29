@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -77,10 +78,6 @@ public class VideoService {
     private static final int MAX_TEXT = 255;
     private static final int MAX_CHAPTERS = 200;
     private static final int MAX_SPEX = 20;
-    /**
-     * The most videos {@link #publishAll(List)} publishes by id.
-     */
-    static final int MAX_BULK = 1000;
 
     private final VideoRepository videoRepository;
     private final VideoKindService kindService;
@@ -179,6 +176,26 @@ public class VideoService {
         return audience.listed(caller).stream()
                 .sorted(Comparator.comparing(Video::getPublishedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(Math.clamp(limit, 1, 50))
+                .map(VideoDtos::toDto)
+                .toList();
+    }
+
+    /**
+     * USER. The caller's listed videos about a spex whose premiere was on today's date in an earlier year, oldest first;
+     * empty when Spexipedia is unavailable.
+     */
+    @Transactional(readOnly = true)
+    public List<VideoDto> thisDay() {
+        final Caller caller = callerService.current();
+
+        caller.requireUser();
+
+        final Set<UUID> spex = spexService.premieredToday();
+
+        return spex.isEmpty() ? List.of()
+                : audience.listed(caller).stream()
+                .filter(video -> video.isAboutAny(spex))
+                .sorted(Comparator.comparing(Video::getYear, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Video::getTitle))
                 .map(VideoDtos::toDto)
                 .toList();
     }
@@ -518,30 +535,34 @@ public class VideoService {
     }
 
     /**
-     * EDITOR. Publishes the videos given, or without ids every unpublished one, each as {@link #publish(UUID, boolean)}
-     * does (publishing date, audit log). Only {@code READY} videos outside the trash are published; others, and videos
-     * already published, are left as they are. Returns how many were published.
+     * EDITOR. The unpublished videos that can be published ({@code READY} and outside the trash), newest first, which
+     * {@link BulkPublisher} publishes when it is given no ids.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> publishableIds() {
+        callerService.current().requireEditor();
+        return videoRepository.findNotTrashed().stream().filter(VideoService::isPublishable).map(Video::getUuid).toList();
+    }
+
+    /**
+     * EDITOR. Publishes the video as {@link #publish(UUID, boolean)} does, in a transaction of its own, when it is
+     * unpublished, {@code READY} and not in the trash; returns whether it was published. Unknown videos are left out.
      */
     @Transactional
-    public int publishAll(final @Nullable List<UUID> ids) {
+    public boolean publishIfPublishable(final UUID id) {
         callerService.current().requireEditor();
-        if (ids != null && ids.size() > MAX_BULK) {
-            throw new BadRequestException("error.video.tooMany", MAX_BULK);
-        }
 
-        final List<Video> candidates = ids == null ? videoRepository.findNotTrashed()
-                : ids.stream().distinct()
-                .map(id -> videoRepository.findByUuid(id).orElseThrow(() -> new ResourceNotFoundException("error.video.notFound", id)))
-                .toList();
-        int published = 0;
+        final Video video = videoRepository.findByUuid(id).orElse(null);
 
-        for (final Video video : candidates) {
-            if (!video.isPublished() && !video.isTrashed() && video.getStatus() == VideoStatus.READY) {
-                setPublished(video, true);
-                published++;
-            }
+        if (video == null || !isPublishable(video)) {
+            return false;
         }
-        return published;
+        setPublished(video, true);
+        return true;
+    }
+
+    private static boolean isPublishable(final Video video) {
+        return !video.isPublished() && !video.isTrashed() && video.getStatus() == VideoStatus.READY;
     }
 
     private void setPublished(final Video video, final boolean published) {

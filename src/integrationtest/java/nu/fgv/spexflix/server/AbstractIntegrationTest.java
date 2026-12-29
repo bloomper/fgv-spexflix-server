@@ -103,8 +103,10 @@ public abstract class AbstractIntegrationTest {
      * Spexregister's GraphQL API, on the same WireMock server as Spexipedia's.
      */
     protected static final String SPEXREGISTER_GRAPHQL = "/spexregister/api/graphql";
-    protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().dynamicPort());
-    protected static final WireMockServer SPEXIFY = new WireMockServer(options().dynamicPort());
+    // Bound to 127.0.0.1, as the application (server.address): bound to every address, they may get a port that another
+    // program listens on there, which then gets the requests
+    protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+    protected static final WireMockServer SPEXIFY = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
     protected static final Path MEDIA = Path.of("build/integrationtest-data/media").toAbsolutePath();
     private static final String REALM = "fgv";
     private static final JacksonJsonParser JSON = new JacksonJsonParser();

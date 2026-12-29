@@ -31,13 +31,14 @@ import nu.fgv.spexflix.server.util.AbstractAuditable;
 import nu.fgv.spexflix.server.util.Uuids;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Videos grouped in an order of their own, e.g. a spex's shows over the years. A video can be in several collections;
- * removing a collection leaves its videos alone.
+ * removing a collection leaves its videos alone. One in the trash keeps its videos, for restoring it.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -61,10 +62,17 @@ public class VideoCollection extends AbstractAuditable {
     @Column(name = "description")
     private @Nullable String description;
 
+    @Column(name = "trashed_at")
+    private @Nullable Instant trashedAt;
+
     @ManyToMany
     @JoinTable(name = "video_collection_video",
             joinColumns = @JoinColumn(name = "collection_id"),
             inverseJoinColumns = @JoinColumn(name = "video_id"))
     @OrderColumn(name = "position")
     private List<Video> videos = new ArrayList<>();
+
+    public boolean isTrashed() {
+        return trashedAt != null;
+    }
 }

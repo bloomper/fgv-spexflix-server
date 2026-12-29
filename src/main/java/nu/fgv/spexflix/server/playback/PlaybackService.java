@@ -243,6 +243,17 @@ public class PlaybackService {
         return listedInOrder(ids).stream().limit(Math.clamp(limit, 1, 50)).toList();
     }
 
+    /**
+     * The listed videos the caller has watched, some of them or to the end, or marked as watched, most recent first.
+     */
+    @Transactional(readOnly = true)
+    public List<VideoDto> recentlyWatched(final int limit) {
+        final AppUser user = currentUser();
+
+        return listedInOrder(progressRepository.findWatched(user.getId()).stream().map(WatchProgress::getVideoId).toList())
+                .stream().limit(Math.clamp(limit, 1, 50)).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<VideoDto> watchList() {
         final AppUser user = currentUser();
@@ -450,6 +461,7 @@ public class PlaybackService {
                     Comparator.comparing(VideoDto::publishedAt, Comparator.nullsLast(Comparator.reverseOrder()));
             case RATING -> byScore(videos, ratingScores());
             case LIKES -> byScore(videos, counts(likeRepository.countAll()));
+            case WATCHED -> byScore(videos, counts(progressRepository.countFinished()));
         };
 
         // The list comes newest year first, then by title, which a stable sort keeps for ties

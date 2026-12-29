@@ -84,19 +84,34 @@ public class CollectionGraphqlApi {
         return service.update(id, input);
     }
 
-    public record CollectionMergeResultDto(CollectionDto collection, int added, int removed) {
+    public record CollectionMergeResultDto(CollectionDto collection, int added, int trashed) {
     }
 
     @MutationMapping
     public CollectionMergeResultDto collectionsMerge(@Argument final UUID targetId, @Argument final List<UUID> sourceIds) {
         final CollectionRestructuring.MergeResult result = restructuring.merge(targetId, sourceIds);
 
-        return new CollectionMergeResultDto(Objects.requireNonNull(service.collection(result.collectionId())), result.added(), result.removed());
+        return new CollectionMergeResultDto(Objects.requireNonNull(service.collection(result.collectionId())), result.added(), result.trashed());
     }
 
     @MutationMapping
     public CollectionDto collectionSplit(@Argument final UUID id, @Argument final List<UUID> videoIds, @Argument final String title) {
         return Objects.requireNonNull(service.collection(restructuring.split(id, videoIds, title)));
+    }
+
+    @QueryMapping
+    public List<CollectionDto> trashedCollections() {
+        return service.trashed();
+    }
+
+    @MutationMapping
+    public CollectionDto collectionTrash(@Argument final UUID id) {
+        return service.trash(id, true);
+    }
+
+    @MutationMapping
+    public CollectionDto collectionRestore(@Argument final UUID id) {
+        return service.trash(id, false);
     }
 
     @MutationMapping

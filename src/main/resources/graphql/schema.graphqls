@@ -14,8 +14,12 @@ type Query {
     video(id: ID!): Video
     "USER. The most recently published videos."
     recentVideos(limit: Int = 12): [Video!]!
+    "USER. Listed videos about a spex whose premiere was on today's date in an earlier year, oldest first; empty when Spexipedia is unavailable."
+    thisDayVideos: [Video!]!
     "USER. Videos the caller has started but not finished, most recent first."
     continueWatching(limit: Int = 12): [Video!]!
+    "USER. Listed videos the caller has watched, some of them or to the end, or marked as watched, most recent first (at most 50)."
+    recentlyWatched(limit: Int = 50): [Video!]!
     "USER. The caller's watch list."
     watchList: [Video!]!
     "USER. Listed videos the caller rated, highest first."
@@ -28,9 +32,9 @@ type Query {
     playlists: [Playlist!]!
     "USER. One of the caller's playlists, or a public one."
     playlist(id: ID!): Playlist
-    "USER. Collections with a listed video, by title; every collection for EDITOR."
+    "USER. Collections with a listed video, by title; every collection outside the trash for EDITOR."
     collections: [Collection!]!
-    "USER. A collection with a listed video; any collection for EDITOR."
+    "USER. A collection with a listed video; any collection outside the trash for EDITOR."
     collection(id: ID!): Collection
     "USER, or IMPORT. The video kinds, in order; the first is the default."
     videoKinds: [VideoKind!]!
@@ -58,8 +62,12 @@ type Query {
     chapterLinks(trackIds: [ID!]!): [ChapterLink!]!
     "EDITOR. Trashed videos."
     trash: [Video!]!
+    "EDITOR. Trashed collections."
+    trashedCollections: [Collection!]!
     "EDITOR. Running, waiting and recent processing jobs."
     processingQueue: [ProcessingJob!]!
+    "ADMIN. Everyone who has used Spexflix, most recently seen first."
+    users: [UserSummary!]!
     "ADMIN. Space used by originals and renditions, and left on the volume."
     storage: Storage!
     "EDITOR. The audit log, newest first: the caller's own changes, or everyone's for ADMIN, narrowed by the filter."
@@ -85,7 +93,7 @@ type Mutation {
     videoSetFile(id: ID!, uploadId: String!): Video!
     "EDITOR. Only READY videos can be published."
     videoPublish(id: ID!, published: Boolean!): Video!
-    "EDITOR. Publishes the videos given (at most 1000), or without ids every unpublished one, each as videoPublish does; only READY videos outside the trash are published, and the rest, like videos already published, are left as they are. Returns how many were published."
+    "EDITOR. Publishes the videos given (at most 1000), or without ids every unpublished one, each as videoPublish does; only READY videos outside the trash are published, and the rest, like videos already published and unknown ids, are left as they are. Each is published on its own, so those before a failure stay published. Returns how many were published."
     videosPublish(ids: [ID!]): Int!
     "EDITOR."
     videoTrash(id: ID!): Video!
@@ -93,7 +101,7 @@ type Mutation {
     videoRestore(id: ID!): Video!
     "ADMIN. Only a trashed video; deletes its files."
     videoDelete(id: ID!): Void
-    "ADMIN. Deletes every trashed video with its files."
+    "ADMIN. Deletes every trashed video with its files, and every trashed collection."
     trashEmpty: Void
     "EDITOR. Takes the poster from this point in the video."
     videoPosterFrame(id: ID!, seconds: Float!): Video!
@@ -123,11 +131,15 @@ type Mutation {
     collectionCreate(input: CollectionInput!): Collection!
     "EDITOR. Replaces the title, description and videos."
     collectionUpdate(id: ID!, input: CollectionInput!): Collection!
-    "EDITOR. Merges collections into the target: their videos are appended to its own, in their order and without repeating one it holds, and the other collections are removed (the videos stay; the change log says what they held). The target keeps its title, and its description unless it has none."
+    "EDITOR. Merges collections into the target: their videos are appended to its own, in their order and without repeating one it holds, and the other collections go to the trash, where they can be restored. The target keeps its title, and its description unless it has none."
     collectionsMerge(targetId: ID!, sourceIds: [ID!]!): CollectionMergeResult!
     "EDITOR. Moves the videos given into a new collection, in the order they have now. At least one must stay. Returns the new collection."
     collectionSplit(id: ID!, videoIds: [ID!]!, title: String!): Collection!
-    "ADMIN. The videos stay."
+    "EDITOR. Hides the collection everywhere except the trash; the videos stay."
+    collectionTrash(id: ID!): Collection!
+    "EDITOR. With the videos it had."
+    collectionRestore(id: ID!): Collection!
+    "ADMIN. Only a trashed collection; the videos stay."
     collectionDelete(id: ID!): Void
     "USER. At most 200 per user."
     playlistCreate(input: PlaylistInput!): Playlist!
@@ -161,6 +173,15 @@ type Me {
     roles: [String!]!
     "Whether the caller also has access to Spexify, for showing links there."
     spexifyUser: Boolean!
+}
+
+type UserSummary {
+    "Their subject in Keycloak, as the audit log names them."
+    id: ID!
+    username: String!
+    displayName: String
+    "To within ten minutes."
+    lastSeenAt: Instant!
 }
 
 type Settings {
@@ -245,6 +266,8 @@ enum VideoSort {
     RATING
     "Most liked first."
     LIKES
+    "Watched to the end by the most first, counted as in the WATCHED top list."
+    WATCHED
 }
 
 "What a top list ranks by."
@@ -347,6 +370,8 @@ type Video {
     progressSeconds: Int
     "Whether the caller has watched to the end."
     finished: Boolean!
+    "When the caller last watched the video, or marked it as watched; null when they have not."
+    lastWatchedAt: Instant
     inWatchList: Boolean!
     "Whether the caller likes the video."
     liked: Boolean!
@@ -488,8 +513,8 @@ type CollectionMergeResult {
     collection: Collection!
     "How many videos it gained."
     added: Int!
-    "How many collections were removed."
-    removed: Int!
+    "How many collections were put in the trash."
+    trashed: Int!
 }
 
 "Videos grouped in an order of their own, e.g. a spex's shows over the years."
@@ -499,6 +524,7 @@ type Collection {
     description: String
     "Listed videos for listeners; every video not in the trash for EDITOR."
     videos: [Video!]!
+    trashedAt: Instant
     createdAt: Instant!
     lastModifiedAt: Instant
 }

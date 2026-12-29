@@ -33,6 +33,7 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +53,15 @@ public class VideoGraphqlApi {
     private final ProcessingService processingService;
     private final SpexService spexService;
     private final FeaturedVideoService featuredVideoService;
+    private final CollectionService collectionService;
+    private final BulkPublisher bulkPublisher;
 
     public VideoGraphqlApi(final VideoService service, final PlaybackService playbackService,
                            final ProcessingService processingService, final SpexService spexService,
-                           final FeaturedVideoService featuredVideoService) {
+                           final FeaturedVideoService featuredVideoService, final CollectionService collectionService,
+                           final BulkPublisher bulkPublisher) {
+        this.bulkPublisher = bulkPublisher;
+        this.collectionService = collectionService;
         this.service = service;
         this.featuredVideoService = featuredVideoService;
         this.playbackService = playbackService;
@@ -90,6 +96,11 @@ public class VideoGraphqlApi {
     }
 
     @QueryMapping
+    public List<VideoDto> thisDayVideos() {
+        return service.thisDay();
+    }
+
+    @QueryMapping
     public @Nullable VideoDto featuredVideo() {
         return featuredVideoService.featured();
     }
@@ -97,6 +108,11 @@ public class VideoGraphqlApi {
     @QueryMapping
     public List<VideoDto> continueWatching(@Argument final @Nullable Integer limit) {
         return playbackService.continueWatching(limit == null ? 12 : limit);
+    }
+
+    @QueryMapping
+    public List<VideoDto> recentlyWatched(@Argument final @Nullable Integer limit) {
+        return playbackService.recentlyWatched(limit == null ? 50 : limit);
     }
 
     @QueryMapping
@@ -158,6 +174,19 @@ public class VideoGraphqlApi {
         final Map<VideoDto, Boolean> result = new LinkedHashMap<>();
 
         videos.forEach(video -> result.put(video, state.progress().containsKey(video.id()) && state.progress().get(video.id()).isFinished()));
+        return result;
+    }
+
+    @BatchMapping(typeName = "Video", field = "lastWatchedAt")
+    public Map<VideoDto, @Nullable Instant> lastWatchedAt(final List<VideoDto> videos) {
+        final PlaybackService.PersonalState state = playbackService.personal(videos.stream().map(VideoDto::id).toList());
+        final Map<VideoDto, @Nullable Instant> result = new LinkedHashMap<>();
+
+        videos.forEach(video -> {
+            final WatchProgress progress = state.progress().get(video.id());
+
+            result.put(video, progress == null || !progress.isWatched() ? null : progress.getUpdatedAt());
+        });
         return result;
     }
 
@@ -259,7 +288,7 @@ public class VideoGraphqlApi {
 
     @MutationMapping
     public int videosPublish(@Argument final @Nullable List<UUID> ids) {
-        return service.publishAll(ids);
+        return bulkPublisher.videos(ids);
     }
 
     @MutationMapping
@@ -280,6 +309,7 @@ public class VideoGraphqlApi {
 
     @MutationMapping
     public @Nullable Void trashEmpty() {
+        collectionService.emptyTrash();
         service.emptyTrash();
         return null;
     }

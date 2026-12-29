@@ -83,6 +83,7 @@ Spexflix Server uses the following roles, which are client roles on ``fgv-spexfl
 
 Every service method resolves the caller and checks the role before it acts; GraphQL operations hold no rules of their own.
 ``me`` returns the caller's roles, so clients can show or hide controls; the server enforces every rule anyway.
+``users`` shows admins who has used Spexflix and when they were last seen; access is granted and removed in Keycloak.
 
 [[videos]]
 == Videos and processing
@@ -91,7 +92,7 @@ A video is usually about one spex in Spexipedia, but can be about several, e.g. 
 A revival is a spex of its own in Spexipedia; each linked spex keeps its original (``VideoSpex.familyId``), so filtering on an original (``VideoFilter.spexId``) also gives the videos of its revivals, and ``spexSearch`` lists revivals right after their original.
 A video starts unpublished, waiting for its file.
 Its file is uploaded with tus (see the xref:api-guide.adoc[HTTP API]) and given to ``videoSetFile``, which queues it.
-Only a ``READY`` video can be published (``videoPublish``); after an import, ``videosPublish`` publishes many at once, the ones given or every unpublished one, each as ``videoPublish`` would.
+Only a ``READY`` video can be published (``videoPublish``); after an import, ``videosPublish`` publishes many at once, the ones given or every unpublished one, each as ``videoPublish`` would and in a transaction of its own; unknown ids and videos that cannot be published are skipped.
 
 Every video has a kind (``videoKinds``), e.g. a full show or a trailer, with a Swedish and an English name.
 Admins add, rename, reorder and delete kinds; the first is the default for new videos, and a kind that any video uses, trashed ones included, cannot be deleted.
@@ -125,22 +126,26 @@ How they are signed is described under xref:api-guide.adoc#media_server[Media se
 The media server also answers the Default Media Receiver of Google Cast, so a viewer can cast the same addresses to a Chromecast; ``Settings.castingEnabled`` (admins, ``settingsUpdate``) says whether the web offers it.
 Progress (``progressSave``) and the watch list are per user.
 ``videoMarkWatched`` marks a video as watched, starting from the beginning next time; ``progressClear`` forgets the position, which takes the video off ``continueWatching``.
+``recentlyWatched`` lists what the caller has watched, some of it or to the end, or marked as watched, most recent first; ``Video.lastWatchedAt`` says when.
+Only the latest time is kept per video, not every viewing.
 
 Collections (``collections``, ``collection``) hold videos in an order of their own; a video can be in several.
 Listeners see a collection's listed videos only, and only collections with one.
-Editors create and change collections (``collectionCreate``, ``collectionUpdate``); only admins delete them, and their videos stay.
+Editors create and change collections (``collectionCreate``, ``collectionUpdate``), merge others into one (``collectionsMerge``) and split one in two (``collectionSplit``); the videos themselves are never changed.
+A collection that was merged into another, or that an editor removes (``collectionTrash``), goes to the trash (``trashedCollections``) with the videos it had and is shown nowhere else; ``collectionRestore`` brings it back, and only admins delete it for good (``collectionDelete``, ``trashEmpty``).
 ``Video.credits`` lists who takes part, in order: a name and, optionally, what they do or play; editors replace them with ``creditsSet``, which leaves out rows without a name.
 ``credits`` lists everyone credited, by name with their number of videos, and ``creditVideos(name)`` their videos with their roles; names are matched regardless of case.
 ``Video.next`` is what plays after a video: the next listed video in its first collection, by title, that has one after it, else the next listed video of the same main spex, revivals counting as their original, by kind and performance date.
 
 ``featuredVideo`` is the video at the top of the start page: the one an admin picked (``Settings.featuredVideoId``) while it is listed, else the newest listed video of the default kind, by year and then by when it was published, else the most recently published one.
+``thisDayVideos`` are the listed videos about a spex whose premiere (on its published page in Spexipedia) was on today's date in an earlier year, oldest first; there are none while Spexipedia is unavailable.
 
 Viewers rate videos from 1 to 5 (``videoRate``; 0 removes the rating).
 ``Video.myRating`` is the caller's own, ``averageRating`` and ``ratingCount`` everyone's, and ``highestRated`` lists what the caller rated highest.
 Viewers also like videos (``videoLike``); ``Video.liked`` is the caller's, ``likeCount`` everyone's, and ``likedVideos`` lists what the caller likes.
 ``topVideos(by)`` ranks the listed videos by everyone: ``RATED`` by a weighted average, ``(2 × mean of all ratings + sum) / (2 + count)``, so that a single 5 does not top the list; ``LIKED`` by likes; ``WATCHED`` by how many have watched to the end, which ``Video.watchCount`` gives.
 Its filter narrows by category, kind, spex and years (``fromYear``, ``toYear``).
-``videos`` takes the same filter, plus ``liked`` and ``unwatched`` for the caller and a ``sort`` (``YEAR_DESC``, the default, ``YEAR_ASC``, ``TITLE``, ``PUBLISHED``, ``RATING`` or ``LIKES``).
+``videos`` takes the same filter, plus ``liked`` and ``unwatched`` for the caller and a ``sort`` (``YEAR_DESC``, the default, ``YEAR_ASC``, ``TITLE``, ``PUBLISHED``, ``RATING``, ``LIKES`` or ``WATCHED``, which counts as the top list does).
 
 Playlists are each viewer's own lists of whole videos and clips (``playlistCreate``, ``playlistAddItem``, ``playlistReorder``, ``playlistRemoveItem``).
 A clip is a chapter: ``playlistAddItem`` with ``startSeconds`` takes the chapter that starts there and keeps its title and its end (the next chapter's start, or the end of the video), since editing chapters replaces them.

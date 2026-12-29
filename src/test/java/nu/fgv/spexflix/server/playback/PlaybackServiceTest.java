@@ -179,6 +179,26 @@ class PlaybackServiceTest {
     }
 
     @Test
+    void recentlyWatchedKeepsTheOrderAndLeavesOutWhatIsNoLongerListed() {
+        final Video unpublished = other(2L, "Opublicerad");
+        final Video nobel = other(3L, "Nobel");
+
+        unpublished.setPublished(false);
+        when(progressRepository.findWatched(5L)).thenReturn(List.of(progress(3L), progress(2L), progress(1L)));
+        when(videoRepository.findAllById(List.of(3L, 2L, 1L))).thenReturn(List.of(video, unpublished, nobel));
+
+        assertThat(service.recentlyWatched(50)).extracting(VideoDto::title).containsExactly("Nobel", "Cleopatra");
+        assertThat(service.recentlyWatched(1)).extracting(VideoDto::title).containsExactly("Nobel");
+    }
+
+    private static WatchProgress progress(final long videoId) {
+        final WatchProgress progress = new WatchProgress();
+
+        progress.setVideoId(videoId);
+        return progress;
+    }
+
+    @Test
     void theWatchListIsAddedToOnceAndRemovedFrom() {
         final WatchListEntry entry = new WatchListEntry();
 
@@ -289,6 +309,33 @@ class PlaybackServiceTest {
         when(likeRepository.findByUserIdAndVideoIdIn(any(), any())).thenReturn(List.of(liked));
         assertThat(service.browse(new VideoDtos.VideoFilter(null, null, null, null, null, null, null, true, null, null)))
                 .extracting(VideoDtos.VideoDto::title).containsExactly("Cleopatra");
+    }
+
+    @Test
+    void browsingSortsByHowManyHaveWatchedAsTheTopListDoesWithUnwatchedOnesLast() {
+        final Video napoleon = other(2L, "Napoleon");
+        final Video nobel = other(3L, "Nobel");
+
+        when(videoService.videos(any())).thenReturn(List.of(VideoDtos.toDto(nobel), VideoDtos.toDto(video), VideoDtos.toDto(napoleon)));
+        when(videoRepository.findByUuidIn(any())).thenReturn(List.of(video, napoleon, nobel));
+        when(progressRepository.countFinished()).thenReturn(List.<Object[]>of(new Object[]{1L, 1L}, new Object[]{2L, 3L}));
+
+        assertThat(service.browse(new VideoDtos.VideoFilter(null, null, null, null, null, null, null, null, null, VideoDtos.VideoSort.WATCHED)))
+                .extracting(VideoDtos.VideoDto::title).containsExactly("Napoleon", "Cleopatra", "Nobel");
+        assertThat(service.top(PlaybackService.TopBy.WATCHED, null, 10))
+                .extracting(VideoDtos.VideoDto::title).containsExactly("Napoleon", "Cleopatra");
+    }
+
+    private Video other(final long id, final String title) {
+        final Video other = new Video();
+
+        other.setId(id);
+        other.setUuid(uuid(id));
+        other.setTitle(title);
+        other.setKind(video.getKind());
+        other.setStatus(VideoStatus.READY);
+        other.setPublished(true);
+        return other;
     }
 
     @Test

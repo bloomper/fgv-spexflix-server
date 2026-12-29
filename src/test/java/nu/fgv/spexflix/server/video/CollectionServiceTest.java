@@ -19,6 +19,7 @@ import nu.fgv.spexflix.server.user.ParticipationService;
 import nu.fgv.spexflix.server.TestCallers;
 import nu.fgv.spexflix.server.audit.AuditService;
 import nu.fgv.spexflix.server.user.CallerService;
+import nu.fgv.spexflix.server.util.StoredText;
 import nu.fgv.spexflix.server.util.error.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,8 +28,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +57,7 @@ import static org.mockito.Mockito.when;
 class CollectionServiceTest {
 
     private static final UUID SPEX = uuid(900);
+    private static final Instant NOW = Instant.parse("2026-11-01T10:00:00Z");
     @Mock
     private VideoCollectionRepository repository;
     @Mock
@@ -78,7 +84,8 @@ class CollectionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CollectionService(repository, videoRepository, callerService, auditService, new VideoAudience(videoRepository, participationService));
+        service = new CollectionService(repository, videoRepository, callerService, auditService, new VideoAudience(videoRepository, participationService),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         show = kind(1);
         trailer = kind(2);
         lenient().when(callerService.current()).thenReturn(TestCallers.viewer());
@@ -137,6 +144,66 @@ class CollectionServiceTest {
         when(callerService.current()).thenReturn(TestCallers.editor());
         assertThatThrownBy(() -> service.delete(uuid(1))).isInstanceOf(AccessDeniedException.class);
         verify(repository, never()).save(any());
+    }
+
+    private VideoCollection collection(final String title, final Video... videos) {
+        final VideoCollection collection = new VideoCollection();
+
+        collection.setTitle(title);
+        collection.setVideos(new ArrayList<>(Arrays.asList(videos)));
+        lenient().when(repository.findByUuid(collection.getUuid())).thenReturn(Optional.of(collection));
+        return collection;
+    }
+
+    @Test
+    void anEditorMovesACollectionToTheTrashAndRestoresItWithItsVideos() {
+        final VideoCollection collection = collection("Alla år", video(1, show, null, true));
+
+        assertThatThrownBy(() -> service.trash(collection.getUuid(), true)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trashed()).isInstanceOf(AccessDeniedException.class);
+
+        when(callerService.current()).thenReturn(TestCallers.editor());
+        assertThat(service.trash(collection.getUuid(), true).trashedAt()).isEqualTo(NOW);
+        verify(auditService).record("TRASH", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.trash", "Alla år"));
+        // Shown nowhere but in the trash, not even to editors, and not changed there
+        assertThat(service.collection(collection.getUuid())).isNull();
+        assertThatThrownBy(() -> service.update(collection.getUuid(), new CollectionService.CollectionInput("Ny", null, List.of())))
+                .hasMessageContaining("error.collection.trashed");
+        when(repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc()).thenReturn(List.of(collection));
+        assertThat(service.trashed()).extracting(CollectionService.CollectionDto::title).containsExactly("Alla år");
+
+        assertThat(service.trash(collection.getUuid(), false).videos()).hasSize(1);
+        verify(auditService).record("RESTORE", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.restore", "Alla år"));
+        assertThat(service.collection(collection.getUuid())).isNotNull();
+    }
+
+    @Test
+    void onlyAnAdminDeletesACollectionForGoodAndOnlyInTheTrash() {
+        final VideoCollection collection = collection("Alla år");
+
+        when(callerService.current()).thenReturn(TestCallers.admin());
+        assertThatThrownBy(() -> service.delete(collection.getUuid())).hasMessageContaining("error.collection.notTrashed");
+        verify(repository, never()).delete(any());
+
+        collection.setTrashedAt(NOW);
+        service.delete(collection.getUuid());
+        verify(repository).delete(collection);
+
+        when(callerService.current()).thenReturn(TestCallers.editor());
+        assertThatThrownBy(() -> service.emptyTrash()).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void theEmptyPlaceOfAVideoDeletedForGoodIsPassedOver() {
+        final Video first = video(1, show, LocalDate.of(2024, 1, 1), true);
+        final Video last = video(3, show, LocalDate.of(2023, 1, 1), true);
+        final VideoCollection collection = collection("Alla år", first, null, last);
+
+        when(repository.findContaining(any())).thenReturn(List.of(collection));
+
+        assertThat(service.collection(collection.getUuid())).satisfies(dto -> assertThat(dto.videos()).hasSize(2));
+        assertThat(service.next(first.getUuid())).satisfies(next -> assertThat(next.id()).isEqualTo(last.getUuid()));
+        assertThat(service.collectionsOf(List.of(last.getUuid())).get(last.getUuid())).hasSize(1);
     }
 
     @Test

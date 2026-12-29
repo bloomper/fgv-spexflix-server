@@ -34,6 +34,7 @@ import org.springframework.security.access.AccessDeniedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static nu.fgv.spexflix.server.util.TestUuids.uuid;
@@ -155,5 +156,29 @@ class SpexServiceTest {
         when(client.poster(uuid(1))).thenThrow(new SpexipediaClient.SpexipediaCallException("down"));
 
         assertThat(service.poster(uuid(1))).isEmpty();
+    }
+
+    @Test
+    void premieresOnTodaysDateInEarlierYearsAreThisDay() {
+        when(client.allSpex()).thenReturn(List.of(
+                premiere(uuid(1), "1975-11-01"),
+                premiere(uuid(2), "2026-11-01"),
+                premiere(uuid(3), "1990-11-02"),
+                premiere(uuid(4), "1990-11"),
+                premiere(uuid(5), null),
+                premiere(uuid(6), "2001-11-01")));
+
+        assertThat(service.premieredToday()).containsExactlyInAnyOrder(uuid(1), uuid(6));
+    }
+
+    @Test
+    void thisDayIsEmptyWhileSpexipediaIsDown() {
+        when(client.allSpex()).thenThrow(new SpexipediaClient.SpexipediaCallException("down"));
+
+        assertThat(service.premieredToday()).isEmpty();
+    }
+
+    private static SpexDto premiere(final UUID id, final String date) {
+        return new SpexDto(id, "Spex", 2000, false, null, null, null, false, null, null, date);
     }
 }
