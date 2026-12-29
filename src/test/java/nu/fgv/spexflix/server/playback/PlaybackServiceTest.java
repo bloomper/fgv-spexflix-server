@@ -179,6 +179,26 @@ class PlaybackServiceTest {
     }
 
     @Test
+    void recentlyWatchedKeepsTheOrderAndLeavesOutWhatIsNoLongerListed() {
+        final Video unpublished = other(2L, "Opublicerad");
+        final Video nobel = other(3L, "Nobel");
+
+        unpublished.setPublished(false);
+        when(progressRepository.findWatched(5L)).thenReturn(List.of(progress(3L), progress(2L), progress(1L)));
+        when(videoRepository.findAllById(List.of(3L, 2L, 1L))).thenReturn(List.of(video, unpublished, nobel));
+
+        assertThat(service.recentlyWatched(50)).extracting(VideoDto::title).containsExactly("Nobel", "Cleopatra");
+        assertThat(service.recentlyWatched(1)).extracting(VideoDto::title).containsExactly("Nobel");
+    }
+
+    private static WatchProgress progress(final long videoId) {
+        final WatchProgress progress = new WatchProgress();
+
+        progress.setVideoId(videoId);
+        return progress;
+    }
+
+    @Test
     void theWatchListIsAddedToOnceAndRemovedFrom() {
         final WatchListEntry entry = new WatchListEntry();
 

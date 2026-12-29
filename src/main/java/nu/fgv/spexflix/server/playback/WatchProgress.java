@@ -57,4 +57,11 @@ public class WatchProgress {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /**
+     * Whether the user has watched any of the video, or marked it as watched, and not only opened it.
+     */
+    public boolean isWatched() {
+        return finished || positionSeconds > 0;
+    }
 }

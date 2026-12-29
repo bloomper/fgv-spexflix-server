@@ -33,6 +33,7 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +106,11 @@ public class VideoGraphqlApi {
     }
 
     @QueryMapping
+    public List<VideoDto> recentlyWatched(@Argument final @Nullable Integer limit) {
+        return playbackService.recentlyWatched(limit == null ? 50 : limit);
+    }
+
+    @QueryMapping
     public List<VideoDto> highestRated(@Argument final @Nullable Integer limit) {
         return playbackService.highestRated(limit == null ? 12 : limit);
     }
@@ -163,6 +169,19 @@ public class VideoGraphqlApi {
         final Map<VideoDto, Boolean> result = new LinkedHashMap<>();
 
         videos.forEach(video -> result.put(video, state.progress().containsKey(video.id()) && state.progress().get(video.id()).isFinished()));
+        return result;
+    }
+
+    @BatchMapping(typeName = "Video", field = "lastWatchedAt")
+    public Map<VideoDto, @Nullable Instant> lastWatchedAt(final List<VideoDto> videos) {
+        final PlaybackService.PersonalState state = playbackService.personal(videos.stream().map(VideoDto::id).toList());
+        final Map<VideoDto, @Nullable Instant> result = new LinkedHashMap<>();
+
+        videos.forEach(video -> {
+            final WatchProgress progress = state.progress().get(video.id());
+
+            result.put(video, progress == null || !progress.isWatched() ? null : progress.getUpdatedAt());
+        });
         return result;
     }
 

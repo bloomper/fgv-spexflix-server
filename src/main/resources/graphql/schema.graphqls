@@ -18,6 +18,8 @@ type Query {
     thisDayVideos: [Video!]!
     "USER. Videos the caller has started but not finished, most recent first."
     continueWatching(limit: Int = 12): [Video!]!
+    "USER. Listed videos the caller has watched, some of them or to the end, or marked as watched, most recent first (at most 50)."
+    recentlyWatched(limit: Int = 50): [Video!]!
     "USER. The caller's watch list."
     watchList: [Video!]!
     "USER. Listed videos the caller rated, highest first."
@@ -362,6 +364,8 @@ type Video {
     progressSeconds: Int
     "Whether the caller has watched to the end."
     finished: Boolean!
+    "When the caller last watched the video, or marked it as watched; null when they have not."
+    lastWatchedAt: Instant
     inWatchList: Boolean!
     "Whether the caller likes the video."
     liked: Boolean!

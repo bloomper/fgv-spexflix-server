@@ -268,6 +268,33 @@ class VideoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void viewersSeeWhatTheyWatchedLatelyMostRecentFirst() throws Exception {
+        final String started = readyVideo(folder, true);
+        final String finished = readyVideo(folder, true);
+        final String opened = readyVideo(folder, true);
+        final String save = "mutation($id: ID!, $at: Int!) { progressSave(videoId: $id, positionSeconds: $at) }";
+
+        graphQl(VIEWER).document(save).variables(Map.of("id", finished, "at", 10)).execute().errors().verify();
+        graphQl(VIEWER).document(save).variables(Map.of("id", started, "at", 4)).execute().errors().verify();
+        graphQl(VIEWER).document(save).variables(Map.of("id", opened, "at", 0)).execute().errors().verify();
+
+        graphQl(VIEWER).document("{ recentlyWatched { id finished lastWatchedAt } }").execute()
+                .path("recentlyWatched[*].id").entityList(String.class).containsExactly(started, finished)
+                .path("recentlyWatched[1].finished").entity(Boolean.class).isEqualTo(true)
+                .path("recentlyWatched[1].lastWatchedAt").hasValue();
+        graphQl(VIEWER).document("query($id: ID!) { video(id: $id) { lastWatchedAt } }").variable("id", opened).execute()
+                .path("video.lastWatchedAt").valueIsNull();
+        // Everyone's own
+        graphQl(EDITOR).document("{ recentlyWatched { id } }").execute().path("recentlyWatched").entityList(Object.class).hasSize(0);
+        expectError(graphQl(NO_ACCESS).document("{ recentlyWatched { id } }").execute(), "FORBIDDEN");
+
+        // And sorted by most watched, the finished one comes first
+        graphQl(VIEWER).document("{ videos(filter: {sort: WATCHED}) { id watchCount } }").execute()
+                .path("videos[0].id").entity(String.class).isEqualTo(finished)
+                .path("videos[0].watchCount").entity(Integer.class).isEqualTo(1);
+    }
+
+    @Test
     void viewersClearTheirPlaceOrMarkAVideoWatched() throws Exception {
         final String videoId = readyVideo(folder, true);
 

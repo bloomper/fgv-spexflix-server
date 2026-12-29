@@ -126,6 +126,8 @@ How they are signed is described under xref:api-guide.adoc#media_server[Media se
 The media server also answers the Default Media Receiver of Google Cast, so a viewer can cast the same addresses to a Chromecast; ``Settings.castingEnabled`` (admins, ``settingsUpdate``) says whether the web offers it.
 Progress (``progressSave``) and the watch list are per user.
 ``videoMarkWatched`` marks a video as watched, starting from the beginning next time; ``progressClear`` forgets the position, which takes the video off ``continueWatching``.
+``recentlyWatched`` lists what the caller has watched, some of it or to the end, or marked as watched, most recent first; ``Video.lastWatchedAt`` says when.
+Only the latest time is kept per video, not every viewing.
 
 Collections (``collections``, ``collection``) hold videos in an order of their own; a video can be in several.
 Listeners see a collection's listed videos only, and only collections with one.
